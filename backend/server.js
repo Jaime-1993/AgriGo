@@ -1,0 +1,40 @@
+const express = require('express');
+const cors = require('cors');
+const morgan = require('morgan');
+require('dotenv').config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// ---------- Middlewares globais
+app.use(cors());                // permite pedidos de outras origens (frontend)
+app.use(express.json());        // transforma JSON do body em objeto JS
+app.use(morgan('dev'));         // logging de pedidos no console
+
+
+// ---------- Rotas públicas
+// Rota de teste (health check)
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'OK', timestamp: new Date() });
+});
+
+// Rotas de autenticação (registo, login, logout)
+const authRoutes = require('./src/routes/authRoutes');
+app.use('/api/auth', authRoutes);
+
+
+// ---------- Middleware de autenticação (protege rotas privadas)
+const authenticateToken = require('./src/middlewares/authMiddleware');
+
+
+// ---------- Rotas privadas (exigem token válido)
+// Exemplo de rota protegida que devolve dados do utilizador autenticado
+app.get('/api/protegido', authenticateToken, (req, res) => {
+  res.json({ mensagem: `Olá, ${req.user.nome}! Este é um conteúdo protegido.` });
+});
+
+
+// ---------- Início do servidor
+app.listen(PORT, () => {
+  console.log(`✅ Servidor backend a correr na porta ${PORT}`);
+});
