@@ -22,6 +22,9 @@ app.get('/api/health', (req, res) => {
 const authRoutes = require('./src/routes/authRoutes');
 app.use('/api/auth', authRoutes);
 
+// Rotas de pedidos
+const pedidoRoutes = require('./src/routes/pedidoRoutes');
+app.use('/api/pedidos', pedidoRoutes);
 
 // ---------- Middleware de autenticação (protege rotas privadas)
 const authenticateToken = require('./src/middlewares/authMiddleware');
