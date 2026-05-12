@@ -26,6 +26,10 @@ app.use('/api/auth', authRoutes);
 const pedidoRoutes = require('./src/routes/pedidoRoutes');
 app.use('/api/pedidos', pedidoRoutes);
 
+// Rotas de orçamento
+const orcamentoRoutes = require('./src/routes/orcamentoRoutes');
+app.use('/api/orcamentos', orcamentoRoutes);
+
 // ---------- Middleware de autenticação (protege rotas privadas)
 const authenticateToken = require('./src/middlewares/authMiddleware');
 
