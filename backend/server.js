@@ -34,6 +34,10 @@ app.use('/api/orcamentos', orcamentoRoutes);
 const servicoRoutes = require('./src/routes/servicoRoutes');
 app.use('/api/servicos', servicoRoutes);
 
+// Rotas de funcionário
+const funcionarioRoutes = require('./src/routes/funcionarioRoutes');
+app.use('/api', funcionarioRoutes);
+
 // ---------- Middleware de autenticação (protege rotas privadas)
 const authenticateToken = require('./src/middlewares/authMiddleware');
 

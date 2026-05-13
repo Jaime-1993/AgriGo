@@ -1,0 +1,315 @@
+const express = require("express");
+const router = express.Router();
+const db = require("../config/db");
+const authenticateToken = require("../middlewares/authMiddleware");
+
+// Helper: verificar se o funcionário está alocado ao serviço na data atual
+async function isFuncionarioAlocado(funcionarioId, servicoId) {
+  const hoje = new Date().toISOString().slice(0, 10);
+  const res = await db.query(
+    `SELECT 1 FROM servico_funcionario
+     WHERE funcionario_id = $1 AND servico_id = $2
+       AND data_inicio <= $3
+       AND (data_fim IS NULL OR data_fim >= $3)`,
+    [funcionarioId, servicoId, hoje],
+  );
+  return res.rows.length > 0;
+}
+
+// Helper: verificar se o registo diário pertence ao funcionário autenticado
+async function isRegistoDiarioDoFuncionario(registoId, funcionarioId) {
+  const res = await db.query(
+    "SELECT id FROM registo_diario WHERE id = $1 AND funcionario_id = $2",
+    [registoId, funcionarioId],
+  );
+  return res.rows.length > 0;
+}
+
+// 3.2.8.1. POST /api/registo-diario - iniciar jornada
+router.post("/registo-diario", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res
+      .status(403)
+      .json({ erro: "Apenas funcionários podem iniciar jornada" });
+  }
+  const { servico_id } = req.body;
+  if (!servico_id) {
+    return res.status(400).json({ erro: "servico_id é obrigatório" });
+  }
+
+  try {
+    const alocado = await isFuncionarioAlocado(req.user.id, servico_id);
+    if (!alocado) {
+      return res.status(403).json({
+        erro: "Funcionário não está alocado a este serviço na data atual",
+      });
+    }
+
+    const hoje = new Date().toISOString().slice(0, 10);
+    const existente = await db.query(
+      "SELECT id FROM registo_diario WHERE funcionario_id = $1 AND data = $2",
+      [req.user.id, hoje],
+    );
+    if (existente.rows.length > 0) {
+      return res
+        .status(400)
+        .json({ erro: "Já existe um registo de jornada para hoje" });
+    }
+
+    const now = new Date();
+    const horaInicio = now.toTimeString().slice(0, 8);
+    // CORREÇÃO: hora_fim = hora_inicio (provisório)
+    const result = await db.query(
+      `INSERT INTO registo_diario (funcionario_id, data, hora_inicio, hora_fim)
+       VALUES ($1, $2, $3, $3)
+       RETURNING *`,
+      [req.user.id, hoje, horaInicio],
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao iniciar jornada" });
+  }
+});
+
+// 3.2.8.2. POST /api/registo-diario/:id/pausas
+router.post(
+  "/registo-diario/:id/pausas",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "funcionario") {
+      return res.status(403).json({ erro: "Apenas funcionários" });
+    }
+    const registoId = parseInt(req.params.id);
+    if (isNaN(registoId)) return res.status(400).json({ erro: "ID inválido" });
+
+    const { hora_inicio_pausa, hora_fim_pausa, tipo } = req.body;
+    if (!hora_inicio_pausa || !hora_fim_pausa || !tipo) {
+      return res.status(400).json({
+        erro: "hora_inicio_pausa, hora_fim_pausa e tipo são obrigatórios",
+      });
+    }
+    if (!["almoço", "lanche", "descanso"].includes(tipo)) {
+      return res.status(400).json({ erro: "tipo inválido" });
+    }
+
+    try {
+      const pertence = await isRegistoDiarioDoFuncionario(
+        registoId,
+        req.user.id,
+      );
+      if (!pertence) {
+        return res
+          .status(403)
+          .json({ erro: "Este registo diário não pertence ao funcionário" });
+      }
+      const result = await db.query(
+        `INSERT INTO pausa (registo_diario_id, hora_inicio_pausa, hora_fim_pausa, tipo)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+        [registoId, hora_inicio_pausa, hora_fim_pausa, tipo],
+      );
+      res.status(201).json(result.rows[0]);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao registar pausa" });
+    }
+  },
+);
+
+// 3.2.8.3. POST /api/registo-diario/:id/tarefas - iniciar tarefa
+router.post(
+  "/registo-diario/:id/tarefas",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "funcionario") {
+      return res.status(403).json({ erro: "Apenas funcionários" });
+    }
+    const registoId = parseInt(req.params.id);
+    if (isNaN(registoId)) return res.status(400).json({ erro: "ID inválido" });
+
+    const { tarefa_servico_id, foto_antes_base64 } = req.body;
+    if (!tarefa_servico_id) {
+      return res.status(400).json({ erro: "tarefa_servico_id é obrigatório" });
+    }
+
+    try {
+      const pertence = await isRegistoDiarioDoFuncionario(
+        registoId,
+        req.user.id,
+      );
+      if (!pertence) {
+        return res
+          .status(403)
+          .json({ erro: "Registo diário não pertence ao funcionário" });
+      }
+
+      // Verificar alocação da tarefa
+      const checkTarefa = await db.query(
+        `SELECT ts.id FROM tarefa_servico ts
+         JOIN servico s ON ts.servico_id = s.id
+         JOIN servico_funcionario sf ON s.id = sf.servico_id
+         WHERE ts.id = $1 AND sf.funcionario_id = $2
+           AND sf.data_inicio <= CURRENT_DATE
+           AND (sf.data_fim IS NULL OR sf.data_fim >= CURRENT_DATE)`,
+        [tarefa_servico_id, req.user.id],
+      );
+      if (checkTarefa.rows.length === 0) {
+        return res
+          .status(403)
+          .json({
+            erro: "Tarefa não pertence a serviço alocado ao funcionário",
+          });
+      }
+
+      // Hora actual do servidor
+      const now = new Date();
+      const horaInicio = now.toTimeString().slice(0, 8);
+      const fotoAntesUrl = foto_antes_base64
+        ? `https://fakeimg.pl/400x300?text=antes_${Date.now()}`
+        : null;
+
+      const result = await db.query(
+        `INSERT INTO registo_tarefa (registo_diario_id, tarefa_servico_id, hora_inicio, hora_fim, foto_antes_url, foto_depois_url)
+         VALUES ($1, $2, $3, $3, $4, NULL)
+         RETURNING *`,
+        [registoId, tarefa_servico_id, horaInicio, fotoAntesUrl],
+      );
+      res.status(201).json(result.rows[0]);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao iniciar tarefa" });
+    }
+  },
+);
+
+// 3.2.8.4. PUT /api/registo-tarefa/:id/terminar - terminar tarefa
+router.put(
+  "/registo-tarefa/:id/terminar",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "funcionario") {
+      return res.status(403).json({ erro: "Apenas funcionários" });
+    }
+    const registoTarefaId = parseInt(req.params.id);
+    if (isNaN(registoTarefaId))
+      return res.status(400).json({ erro: "ID inválido" });
+
+    const { foto_depois_base64 } = req.body; // apenas foto, sem hora_fim
+    try {
+      const check = await db.query(
+        `SELECT rt.id FROM registo_tarefa rt
+         JOIN registo_diario rd ON rt.registo_diario_id = rd.id
+         WHERE rt.id = $1 AND rd.funcionario_id = $2`,
+        [registoTarefaId, req.user.id],
+      );
+      if (check.rows.length === 0) {
+        return res
+          .status(403)
+          .json({ erro: "Tarefa não pertence ao funcionário" });
+      }
+
+      const now = new Date();
+      const horaFim = now.toTimeString().slice(0, 8);
+      const fotoDepoisUrl = foto_depois_base64
+        ? `https://fakeimg.pl/400x300?text=depois_${Date.now()}`
+        : null;
+
+      const result = await db.query(
+        `UPDATE registo_tarefa
+         SET hora_fim = $1, foto_depois_url = $2
+         WHERE id = $3
+         RETURNING *`,
+        [horaFim, fotoDepoisUrl, registoTarefaId],
+      );
+      res.json(result.rows[0]);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao terminar tarefa" });
+    }
+  },
+);
+
+// 3.2.8.5. PUT /api/registo-diario/:id/terminar - terminar jornada
+router.put(
+  "/registo-diario/:id/terminar",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "funcionario") {
+      return res.status(403).json({ erro: "Apenas funcionários" });
+    }
+    const registoId = parseInt(req.params.id);
+    if (isNaN(registoId)) return res.status(400).json({ erro: "ID inválido" });
+
+    try {
+      const pertence = await isRegistoDiarioDoFuncionario(
+        registoId,
+        req.user.id,
+      );
+      if (!pertence) {
+        return res
+          .status(403)
+          .json({ erro: "Registo diário não pertence ao funcionário" });
+      }
+
+      // Obter a hora real de início (mínimo hora_inicio das tarefas)
+      const inicioRealRes = await db.query(
+        `SELECT MIN(hora_inicio) as inicio FROM registo_tarefa WHERE registo_diario_id = $1 AND hora_inicio IS NOT NULL`,
+        [registoId],
+      );
+      // Obter a hora real de fim (máximo hora_fim das tarefas)
+      const fimRealRes = await db.query(
+        `SELECT MAX(hora_fim) as fim FROM registo_tarefa WHERE registo_diario_id = $1 AND hora_fim IS NOT NULL`,
+        [registoId],
+      );
+      const horaInicioReal = inicioRealRes.rows[0]?.inicio;
+      const horaFimReal = fimRealRes.rows[0]?.fim;
+
+      if (!horaInicioReal || !horaFimReal) {
+        return res.status(400).json({
+          erro: "Não foi possível determinar o início/fim da jornada (sem tarefas)",
+        });
+      }
+
+      // Atualizar o registo diário com as horas reais
+      await db.query(
+        "UPDATE registo_diario SET hora_inicio = $1, hora_fim = $2 WHERE id = $3",
+        [horaInicioReal, horaFimReal, registoId],
+      );
+
+      // Calcular horas trabalhadas: soma das durações das tarefas - soma das durações das pausas
+      const tarefasRes = await db.query(
+        `SELECT EXTRACT(EPOCH FROM (hora_fim - hora_inicio)) / 3600 as horas
+         FROM registo_tarefa
+         WHERE registo_diario_id = $1 AND hora_fim IS NOT NULL`,
+        [registoId],
+      );
+      let totalTarefas = 0;
+      for (let row of tarefasRes.rows) totalTarefas += parseFloat(row.horas);
+
+      const pausasRes = await db.query(
+        `SELECT EXTRACT(EPOCH FROM (hora_fim_pausa - hora_inicio_pausa)) / 3600 as horas
+         FROM pausa
+         WHERE registo_diario_id = $1`,
+        [registoId],
+      );
+      let totalPausas = 0;
+      for (let row of pausasRes.rows) totalPausas += parseFloat(row.horas);
+
+      const horasTrabalhadas = totalTarefas - totalPausas;
+
+      res.json({
+        mensagem: "Jornada terminada",
+        registo_diario_id: registoId,
+        hora_inicio: horaInicioReal,
+        hora_fim: horaFimReal,
+        horas_trabalhadas: horasTrabalhadas.toFixed(2),
+      });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao terminar jornada" });
+    }
+  },
+);
+
+module.exports = router;
