@@ -1,0 +1,90 @@
+const express = require('express');
+const router = express.Router();
+const db = require('../config/db');
+const authenticateToken = require('../middlewares/authMiddleware');
+
+// Helper: verificar se um serviço pertence a um cliente (para clientes)
+async function isServicoDoCliente(servicoId, clienteId) {
+  const res = await db.query(
+    `SELECT 1 FROM servico s
+     JOIN pedido p ON s.pedido_id = p.id
+     WHERE s.id = $1 AND p.cliente_id = $2`,
+    [servicoId, clienteId]
+  );
+  return res.rows.length > 0;
+}
+
+// POST /api/anomalias - registar anomalia (funcionário)
+router.post('/', authenticateToken, async (req, res) => {
+  if (req.user.perfil !== 'funcionario') {
+    return res.status(403).json({ erro: 'Apenas funcionários podem registar anomalias' });
+  }
+
+  const { servico_id, justificacao, foto_base64 } = req.body;
+  if (!servico_id || !justificacao) {
+    return res.status(400).json({ erro: 'servico_id e justificacao são obrigatórios' });
+  }
+
+  try {
+    // Verificar se o funcionário está alocado ao serviço
+    const alocado = await db.query(
+      `SELECT 1 FROM servico_funcionario
+       WHERE servico_id = $1 AND funcionario_id = $2
+       AND data_inicio <= CURRENT_DATE
+       AND (data_fim IS NULL OR data_fim >= CURRENT_DATE)`,
+      [servico_id, req.user.id]
+    );
+    if (alocado.rows.length === 0) {
+      return res.status(403).json({ erro: 'Funcionário não está alocado a este serviço' });
+    }
+
+    const fotoUrl = foto_base64 ? `https://fakeimg.pl/400x300?text=anomalia_${Date.now()}` : null;
+    const result = await db.query(
+      `INSERT INTO anomalia (servico_id, funcionario_id, justificacao, foto_url)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [servico_id, req.user.id, justificacao, fotoUrl]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao registar anomalia' });
+  }
+});
+
+// GET /api/anomalias/servico/:servicoId - listar anomalias (admin ou cliente dono)
+router.get('/servico/:servicoId', authenticateToken, async (req, res) => {
+  const servicoId = parseInt(req.params.servicoId);
+  if (isNaN(servicoId)) return res.status(400).json({ erro: 'ID inválido' });
+
+  try {
+    // Admin vê tudo
+    if (req.user.perfil === 'administrador') {
+      const result = await db.query(
+        'SELECT * FROM anomalia WHERE servico_id = $1 ORDER BY data_hora DESC',
+        [servicoId]
+      );
+      return res.json(result.rows);
+    }
+
+    // Cliente: só vê se for dono do pedido
+    if (req.user.perfil === 'cliente') {
+      const dono = await isServicoDoCliente(servicoId, req.user.id);
+      if (!dono) {
+        return res.status(403).json({ erro: 'Não tem permissão para ver anomalias deste serviço' });
+      }
+      const result = await db.query(
+        'SELECT * FROM anomalia WHERE servico_id = $1 ORDER BY data_hora DESC',
+        [servicoId]
+      );
+      return res.json(result.rows);
+    }
+
+    return res.status(403).json({ erro: 'Perfil não autorizado' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao listar anomalias' });
+  }
+});
+
+module.exports = router;
