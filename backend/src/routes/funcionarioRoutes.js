@@ -312,4 +312,79 @@ router.put(
   },
 );
 
+// 3.2.8.6. POST /api/registo-tarefa/:id/consumo - registar consumo de consumível na tarefa (apenas quantidade)
+router.post("/registo-tarefa/:id/consumo", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res.status(403).json({ erro: "Apenas funcionários" });
+  }
+  const registoTarefaId = parseInt(req.params.id);
+  if (isNaN(registoTarefaId)) {
+    return res.status(400).json({ erro: "ID inválido" });
+  }
+
+  const { consumivelId, quantidadeUsada } = req.body;
+  if (!consumivelId || !quantidadeUsada) {
+    return res.status(400).json({ erro: "consumivelId e quantidadeUsada são obrigatórios" });
+  }
+
+  const client = await db.connect();
+  try {
+    // Verificar se a tarefa pertence ao funcionário e obter o servico_id
+    const tarefaRes = await client.query(
+      `SELECT rt.id, rt.tarefa_servico_id, ts.servico_id
+       FROM registo_tarefa rt
+       JOIN tarefa_servico ts ON rt.tarefa_servico_id = ts.id
+       JOIN registo_diario rd ON rt.registo_diario_id = rd.id
+       WHERE rt.id = $1 AND rd.funcionario_id = $2`,
+      [registoTarefaId, req.user.id]
+    );
+    if (tarefaRes.rows.length === 0) {
+      return res.status(403).json({ erro: "Tarefa não pertence ao funcionário" });
+    }
+    const servicoId = tarefaRes.rows[0].servico_id;
+
+    // Obter o custo unitário atual do consumível
+    const consumivelRes = await client.query(
+      "SELECT custo_unitario FROM consumivel WHERE id = $1",
+      [consumivelId]
+    );
+    if (consumivelRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Consumível não encontrado" });
+    }
+    const custoUnitario = parseFloat(consumivelRes.rows[0].custo_unitario);
+
+    await client.query("BEGIN");
+
+    // Inserir consumo em servico_consumivel
+    const insertConsumo = await client.query(
+      `INSERT INTO servico_consumivel (servico_id, consumivel_id, quantidade_usada, custo_unitario, funcionario_id, data_hora)
+       VALUES ($1, $2, $3, $4, $5, NOW())
+       RETURNING *`,
+      [servicoId, consumivelId, quantidadeUsada, custoUnitario, req.user.id]
+    );
+
+    // Inserir movimento de stock (saída)
+    await client.query(
+      `INSERT INTO movimento_stock (consumivel_id, tipo, quantidade, custo_unitario, servico_id, observacao)
+       VALUES ($1, 'saída', $2, $3, $4, $5)`,
+      [consumivelId, quantidadeUsada, custoUnitario, servicoId, `Consumo na tarefa ${registoTarefaId}`]
+    );
+
+    // Atualizar stock do consumível
+    await client.query(
+      `UPDATE consumivel SET quantidade_stock = quantidade_stock - $1 WHERE id = $2`,
+      [quantidadeUsada, consumivelId]
+    );
+
+    await client.query("COMMIT");
+    res.status(201).json(insertConsumo.rows[0]);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao registar consumo e atualizar stock" });
+  } finally {
+    client.release();
+  }
+});
+
 module.exports = router;
