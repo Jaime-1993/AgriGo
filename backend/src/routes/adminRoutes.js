@@ -82,11 +82,9 @@ router.delete("/servicos-param/:id", async (req, res) => {
       [id],
     );
     if (pedidoCheck.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Serviço está associado a pedidos e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Serviço está associado a pedidos e não pode ser eliminado",
+      });
     }
 
     // Verificar se existe em orcamento_servico
@@ -95,11 +93,9 @@ router.delete("/servicos-param/:id", async (req, res) => {
       [id],
     );
     if (orcamentoCheck.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Serviço está associado a orçamentos e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Serviço está associado a orçamentos e não pode ser eliminado",
+      });
     }
 
     // Se não houver dependências, eliminar (as associações em servico_param_tarefa serão eliminadas em cascata)
@@ -120,19 +116,110 @@ router.delete("/servicos-param/:id", async (req, res) => {
 // 3.2.10.2. CRUD tarefas parametrizadas
 // GET /api/admin/tarefas-param - listar
 router.get("/tarefas-param", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  try {
+    const result = await db.query(
+      "SELECT * FROM tarefa_parametrizada ORDER BY id",
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao listar tarefas parametrizadas" });
+  }
 });
+
 // POST /api/admin/tarefas-param - criar
 router.post("/tarefas-param", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const { nome, descricao, duracao_estimada_horas, custo_estimado } = req.body;
+  if (!nome || !duracao_estimada_horas || !custo_estimado) {
+    return res
+      .status(400)
+      .json({
+        erro: "Nome, duracao_estimada_horas e custo_estimado são obrigatórios",
+      });
+  }
+  try {
+    const result = await db.query(
+      "INSERT INTO tarefa_parametrizada (nome, descricao, duracao_estimada_horas, custo_estimado) VALUES ($1, $2, $3, $4) RETURNING *",
+      [nome, descricao || null, duracao_estimada_horas, custo_estimado],
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao criar tarefa parametrizada" });
+  }
 });
+
 // PUT /api/admin/tarefas-param/:id - editar
 router.put("/tarefas-param/:id", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
+  const { nome, descricao, duracao_estimada_horas, custo_estimado } = req.body;
+  if (!nome || !duracao_estimada_horas || !custo_estimado) {
+    return res
+      .status(400)
+      .json({
+        erro: "Nome, duracao_estimada_horas e custo_estimado são obrigatórios",
+      });
+  }
+  try {
+    const result = await db.query(
+      "UPDATE tarefa_parametrizada SET nome = $1, descricao = $2, duracao_estimada_horas = $3, custo_estimado = $4 WHERE id = $5 RETURNING *",
+      [nome, descricao || null, duracao_estimada_horas, custo_estimado, id],
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Tarefa não encontrada" });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao editar tarefa parametrizada" });
+  }
 });
-// PUT /api/admin/tarefas-param/:id/desativar - desativar
-router.put("/tarefas-param/:id/desativar", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+
+// DELETE /api/admin/tarefas-param/:id - eliminar (com verificação de dependências)
+router.delete("/tarefas-param/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
+
+  try {
+    // Verificar se existe em servico_param_tarefa (associada a serviços)
+    const servicoCheck = await db.query(
+      "SELECT 1 FROM servico_param_tarefa WHERE tarefa_parametrizada_id = $1 LIMIT 1",
+      [id],
+    );
+    if (servicoCheck.rows.length > 0) {
+      return res
+        .status(400)
+        .json({
+          erro: "Tarefa está associada a serviços parametrizados e não pode ser eliminada",
+        });
+    }
+
+    // Verificar se existe em tarefa_servico (usada em serviços reais)
+    const tarefaServicoCheck = await db.query(
+      "SELECT 1 FROM tarefa_servico WHERE tarefa_parametrizada_id = $1 LIMIT 1",
+      [id],
+    );
+    if (tarefaServicoCheck.rows.length > 0) {
+      return res
+        .status(400)
+        .json({
+          erro: "Tarefa já foi utilizada em serviços reais e não pode ser eliminada",
+        });
+    }
+
+    const result = await db.query(
+      "DELETE FROM tarefa_parametrizada WHERE id = $1 RETURNING id",
+      [id],
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Tarefa não encontrada" });
+    }
+    res.json({ mensagem: "Tarefa eliminada com sucesso" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao eliminar tarefa" });
+  }
 });
 
 // 3.2.10.3. Associar tarefas a serviços parametrizados
