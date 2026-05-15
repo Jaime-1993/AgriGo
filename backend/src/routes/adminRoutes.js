@@ -223,13 +223,84 @@ router.delete("/tarefas-param/:id", async (req, res) => {
 });
 
 // 3.2.10.3. Associar tarefas a serviços parametrizados
-// POST /api/admin/servico-param-tarefas - criar associação (body: servicoParametrizadoId, tarefaParametrizadaId, quantidadeNecessaria)
+// POST /api/admin/servico-param-tarefas - criar associação
 router.post("/servico-param-tarefas", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const { servicoParametrizadoId, tarefaParametrizadaId, quantidadeNecessaria } = req.body;
+  if (!servicoParametrizadoId || !tarefaParametrizadaId || quantidadeNecessaria == null) {
+    return res.status(400).json({ erro: "servicoParametrizadoId, tarefaParametrizadaId e quantidadeNecessaria são obrigatórios" });
+  }
+  try {
+    // Verificar se a associação já existe
+    const existe = await db.query(
+      "SELECT 1 FROM servico_param_tarefa WHERE servico_parametrizado_id = $1 AND tarefa_parametrizada_id = $2",
+      [servicoParametrizadoId, tarefaParametrizadaId]
+    );
+    if (existe.rows.length > 0) {
+      return res.status(409).json({ erro: "Associação já existe" });
+    }
+    const result = await db.query(
+      `INSERT INTO servico_param_tarefa (servico_parametrizado_id, tarefa_parametrizada_id, quantidade_necessaria)
+       VALUES ($1, $2, $3) RETURNING *`,
+      [servicoParametrizadoId, tarefaParametrizadaId, quantidadeNecessaria]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao criar associação" });
+  }
 });
-// DELETE /api/admin/servico-param-tarefas - remover associação (query: servicoParametrizadoId, tarefaParametrizadaId)
-router.delete("/servico-param-tarefas", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+
+// PUT /api/admin/servico-param-tarefas/:servicoId/:tarefaId - atualizar quantidade
+router.put("/servico-param-tarefas/:servicoId/:tarefaId", async (req, res) => {
+  const servicoId = parseInt(req.params.servicoId);
+  const tarefaId = parseInt(req.params.tarefaId);
+  if (isNaN(servicoId) || isNaN(tarefaId)) {
+    return res.status(400).json({ erro: "IDs inválidos" });
+  }
+  const { quantidadeNecessaria } = req.body;
+  if (quantidadeNecessaria == null) {
+    return res.status(400).json({ erro: "quantidadeNecessaria é obrigatória" });
+  }
+  try {
+    const result = await db.query(
+      `UPDATE servico_param_tarefa
+       SET quantidade_necessaria = $1
+       WHERE servico_parametrizado_id = $2 AND tarefa_parametrizada_id = $3
+       RETURNING *`,
+      [quantidadeNecessaria, servicoId, tarefaId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Associação não encontrada" });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao atualizar associação" });
+  }
+});
+
+// DELETE /api/admin/servico-param-tarefas/:servicoId/:tarefaId - remover associação
+router.delete("/servico-param-tarefas/:servicoId/:tarefaId", async (req, res) => {
+  const servicoId = parseInt(req.params.servicoId);
+  const tarefaId = parseInt(req.params.tarefaId);
+  if (isNaN(servicoId) || isNaN(tarefaId)) {
+    return res.status(400).json({ erro: "IDs inválidos" });
+  }
+  try {
+    const result = await db.query(
+      `DELETE FROM servico_param_tarefa
+       WHERE servico_parametrizado_id = $1 AND tarefa_parametrizada_id = $2
+       RETURNING *`,
+      [servicoId, tarefaId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Associação não encontrada" });
+    }
+    res.json({ mensagem: "Associação removida com sucesso" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao remover associação" });
+  }
 });
 
 // 3.2.10.4. CRUD funcionários
