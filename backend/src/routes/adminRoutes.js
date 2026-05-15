@@ -306,23 +306,165 @@ router.delete("/servico-param-tarefas/:servicoId/:tarefaId", async (req, res) =>
 // 3.2.10.4. CRUD funcionários
 // GET /api/admin/funcionarios - listar
 router.get("/funcionarios", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  try {
+    const result = await db.query(
+      "SELECT id, nome, email, telefone, custo_hora, data_registo FROM funcionario ORDER BY id"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao listar funcionários" });
+  }
 });
-// POST /api/admin/funcionarios - criar (gera password aleatória, devolve no response)
+
+// Helper: gerar password aleatória (8-10 caracteres)
+const crypto = require("crypto");
+function generatePassword() {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%&*";
+  let password = "";
+  for (let i = 0; i < 10; i++) {
+    password += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return password;
+}
+
+// POST /api/admin/funcionarios - criar
 router.post("/funcionarios", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const { nome, email, telefone, custo_hora } = req.body;
+  if (!nome || !email || !telefone || !custo_hora) {
+    return res.status(400).json({ erro: "Nome, email, telefone e custo_hora são obrigatórios" });
+  }
+  try {
+    // Verificar email único
+    const existente = await db.query("SELECT id FROM funcionario WHERE email = $1", [email]);
+    if (existente.rows.length > 0) {
+      return res.status(409).json({ erro: "Email já registado" });
+    }
+    const passwordPlain = generatePassword();
+    const bcrypt = require("bcrypt");
+    const hashedPassword = await bcrypt.hash(passwordPlain, 10);
+    const result = await db.query(
+      `INSERT INTO funcionario (nome, email, telefone, palavra_passe, custo_hora)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, nome, email, telefone, custo_hora, data_registo`,
+      [nome, email, telefone, hashedPassword, custo_hora]
+    );
+    res.status(201).json({
+      funcionario: result.rows[0],
+      password_temporaria: passwordPlain
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao criar funcionário" });
+  }
 });
+
 // PUT /api/admin/funcionarios/:id - editar
 router.put("/funcionarios/:id", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
+  const { nome, email, telefone, custo_hora } = req.body;
+  if (!nome || !email || !telefone || !custo_hora) {
+    return res.status(400).json({ erro: "Nome, email, telefone e custo_hora são obrigatórios" });
+  }
+  try {
+    // Verificar email único (excluindo o próprio)
+    const existente = await db.query(
+      "SELECT id FROM funcionario WHERE email = $1 AND id != $2",
+      [email, id]
+    );
+    if (existente.rows.length > 0) {
+      return res.status(409).json({ erro: "Email já utilizado por outro funcionário" });
+    }
+    const result = await db.query(
+      `UPDATE funcionario SET nome = $1, email = $2, telefone = $3, custo_hora = $4
+       WHERE id = $5 RETURNING id, nome, email, telefone, custo_hora, data_registo`,
+      [nome, email, telefone, custo_hora, id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Funcionário não encontrado" });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao editar funcionário" });
+  }
 });
-// PUT /api/admin/funcionarios/:id/desativar - desativar
-router.put("/funcionarios/:id/desativar", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
-});
-// POST /api/admin/funcionarios/:id/reset-password - reset de password (gera nova, devolve)
+
+// POST /api/admin/funcionarios/:id/reset-password - reset de password
 router.post("/funcionarios/:id/reset-password", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
+  try {
+    const check = await db.query("SELECT id FROM funcionario WHERE id = $1", [id]);
+    if (check.rows.length === 0) {
+      return res.status(404).json({ erro: "Funcionário não encontrado" });
+    }
+    const newPassword = generatePassword();
+    const bcrypt = require("bcrypt");
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await db.query("UPDATE funcionario SET palavra_passe = $1 WHERE id = $2", [hashedPassword, id]);
+    res.json({ mensagem: "Password redefinida", nova_password: newPassword });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao redefinir password" });
+  }
+});
+
+// DELETE /api/admin/funcionarios/:id - eliminar (apenas se sem dependências)
+router.delete("/funcionarios/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
+
+  try {
+    // Verificar dependências
+    const checkServicoFunc = await db.query(
+      "SELECT 1 FROM servico_funcionario WHERE funcionario_id = $1 LIMIT 1",
+      [id]
+    );
+    if (checkServicoFunc.rows.length > 0) {
+      return res.status(400).json({ erro: "Funcionário está associado a serviços (histórico) e não pode ser eliminado" });
+    }
+    const checkRegistoDiario = await db.query(
+      "SELECT 1 FROM registo_diario WHERE funcionario_id = $1 LIMIT 1",
+      [id]
+    );
+    if (checkRegistoDiario.rows.length > 0) {
+      return res.status(400).json({ erro: "Funcionário possui registos diários e não pode ser eliminado" });
+    }
+    const checkAnomalia = await db.query(
+      "SELECT 1 FROM anomalia WHERE funcionario_id = $1 LIMIT 1",
+      [id]
+    );
+    if (checkAnomalia.rows.length > 0) {
+      return res.status(400).json({ erro: "Funcionário reportou anomalias e não pode ser eliminado" });
+    }
+    const checkEquipamento = await db.query(
+      "SELECT 1 FROM servico_equipamento WHERE funcionario_id = $1 LIMIT 1",
+      [id]
+    );
+    if (checkEquipamento.rows.length > 0) {
+      return res.status(400).json({ erro: "Funcionário utilizou equipamentos em serviços e não pode ser eliminado" });
+    }
+    const checkConsumivel = await db.query(
+      "SELECT 1 FROM servico_consumivel WHERE funcionario_id = $1 LIMIT 1",
+      [id]
+    );
+    if (checkConsumivel.rows.length > 0) {
+      return res.status(400).json({ erro: "Funcionário registou consumo de consumíveis e não pode ser eliminado" });
+    }
+
+    const result = await db.query(
+      "DELETE FROM funcionario WHERE id = $1 RETURNING id",
+      [id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Funcionário não encontrado" });
+    }
+    res.json({ mensagem: "Funcionário eliminado com sucesso" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao eliminar funcionário" });
+  }
 });
 
 // 3.2.10.5. CRUD equipamentos
