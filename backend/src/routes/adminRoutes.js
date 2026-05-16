@@ -227,11 +227,9 @@ router.post("/servico-param-tarefas", async (req, res) => {
     !tarefaParametrizadaId ||
     quantidadeNecessaria == null
   ) {
-    return res
-      .status(400)
-      .json({
-        erro: "servicoParametrizadoId, tarefaParametrizadaId e quantidadeNecessaria são obrigatórios",
-      });
+    return res.status(400).json({
+      erro: "servicoParametrizadoId, tarefaParametrizadaId e quantidadeNecessaria são obrigatórios",
+    });
   }
   try {
     // Verificar se a associação já existe
@@ -444,55 +442,45 @@ router.delete("/funcionarios/:id", async (req, res) => {
       [id],
     );
     if (checkServicoFunc.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Funcionário está associado a serviços (histórico) e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Funcionário está associado a serviços (histórico) e não pode ser eliminado",
+      });
     }
     const checkRegistoDiario = await db.query(
       "SELECT 1 FROM registo_diario WHERE funcionario_id = $1 LIMIT 1",
       [id],
     );
     if (checkRegistoDiario.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Funcionário possui registos diários e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Funcionário possui registos diários e não pode ser eliminado",
+      });
     }
     const checkAnomalia = await db.query(
       "SELECT 1 FROM anomalia WHERE funcionario_id = $1 LIMIT 1",
       [id],
     );
     if (checkAnomalia.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Funcionário reportou anomalias e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Funcionário reportou anomalias e não pode ser eliminado",
+      });
     }
     const checkEquipamento = await db.query(
       "SELECT 1 FROM servico_equipamento WHERE funcionario_id = $1 LIMIT 1",
       [id],
     );
     if (checkEquipamento.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Funcionário utilizou equipamentos em serviços e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Funcionário utilizou equipamentos em serviços e não pode ser eliminado",
+      });
     }
     const checkConsumivel = await db.query(
       "SELECT 1 FROM servico_consumivel WHERE funcionario_id = $1 LIMIT 1",
       [id],
     );
     if (checkConsumivel.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Funcionário registou consumo de consumíveis e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Funcionário registou consumo de consumíveis e não pode ser eliminado",
+      });
     }
 
     const result = await db.query(
@@ -531,11 +519,9 @@ router.post("/equipamentos", async (req, res) => {
   }
   const estadosValidos = ["operacional", "avariado", "manutenção"];
   if (!estadosValidos.includes(estado)) {
-    return res
-      .status(400)
-      .json({
-        erro: "Estado inválido. Use: operacional, avariado, manutenção",
-      });
+    return res.status(400).json({
+      erro: "Estado inválido. Use: operacional, avariado, manutenção",
+    });
   }
   try {
     const result = await db.query(
@@ -562,11 +548,9 @@ router.put("/equipamentos/:id", async (req, res) => {
   }
   const estadosValidos = ["operacional", "avariado", "manutenção"];
   if (!estadosValidos.includes(estado)) {
-    return res
-      .status(400)
-      .json({
-        erro: "Estado inválido. Use: operacional, avariado, manutenção",
-      });
+    return res.status(400).json({
+      erro: "Estado inválido. Use: operacional, avariado, manutenção",
+    });
   }
   try {
     const result = await db.query(
@@ -596,11 +580,9 @@ router.delete("/equipamentos/:id", async (req, res) => {
       [id],
     );
     if (check.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Equipamento está associado a serviços e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Equipamento está associado a serviços e não pode ser eliminado",
+      });
     }
 
     const result = await db.query(
@@ -638,11 +620,9 @@ router.post("/consumiveis", async (req, res) => {
   }
   const unidadesValidas = ["litro", "quilograma", "metro", "unidade"];
   if (!unidadesValidas.includes(unidade)) {
-    return res
-      .status(400)
-      .json({
-        erro: "Unidade inválida. Use: litro, quilograma, metro, unidade",
-      });
+    return res.status(400).json({
+      erro: "Unidade inválida. Use: litro, quilograma, metro, unidade",
+    });
   }
   try {
     const result = await db.query(
@@ -699,11 +679,9 @@ router.delete("/consumiveis/:id", async (req, res) => {
       [id],
     );
     if (checkServico.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Consumível já foi utilizado em serviços e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Consumível já foi utilizado em serviços e não pode ser eliminado",
+      });
     }
     // Verificar se existe em movimento_stock
     const checkMovimento = await db.query(
@@ -711,11 +689,9 @@ router.delete("/consumiveis/:id", async (req, res) => {
       [id],
     );
     if (checkMovimento.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Consumível possui movimentos de stock e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Consumível possui movimentos de stock e não pode ser eliminado",
+      });
     }
 
     const result = await db.query(
@@ -737,10 +713,16 @@ router.delete("/consumiveis/:id", async (req, res) => {
 router.post("/movimentos-stock", async (req, res) => {
   const { consumivelId, quantidade, custoUnitario, observacao } = req.body;
   if (!consumivelId || !quantidade || !custoUnitario) {
-    return res.status(400).json({ erro: "consumivelId, quantidade e custoUnitario são obrigatórios" });
+    return res
+      .status(400)
+      .json({
+        erro: "consumivelId, quantidade e custoUnitario são obrigatórios",
+      });
   }
   if (quantidade <= 0 || custoUnitario <= 0) {
-    return res.status(400).json({ erro: "Quantidade e custo unitário devem ser positivos" });
+    return res
+      .status(400)
+      .json({ erro: "Quantidade e custo unitário devem ser positivos" });
   }
 
   const client = await db.connect();
@@ -748,7 +730,7 @@ router.post("/movimentos-stock", async (req, res) => {
     // Verificar se o consumível existe
     const consumivelRes = await client.query(
       "SELECT id, quantidade_stock FROM consumivel WHERE id = $1",
-      [consumivelId]
+      [consumivelId],
     );
     if (consumivelRes.rows.length === 0) {
       return res.status(404).json({ erro: "Consumível não encontrado" });
@@ -760,7 +742,7 @@ router.post("/movimentos-stock", async (req, res) => {
     const movimento = await client.query(
       `INSERT INTO movimento_stock (consumivel_id, tipo, quantidade, custo_unitario, observacao)
        VALUES ($1, 'entrada', $2, $3, $4) RETURNING *`,
-      [consumivelId, quantidade, custoUnitario, observacao || null]
+      [consumivelId, quantidade, custoUnitario, observacao || null],
     );
 
     // Actualizar quantidade_stock e custo_unitario do consumível
@@ -769,7 +751,7 @@ router.post("/movimentos-stock", async (req, res) => {
        SET quantidade_stock = quantidade_stock + $1,
            custo_unitario = $2
        WHERE id = $3`,
-      [quantidade, custoUnitario, consumivelId]
+      [quantidade, custoUnitario, consumivelId],
     );
 
     await client.query("COMMIT");
@@ -791,7 +773,9 @@ router.get("/movimentos-stock/consumivel/:consumivelId", async (req, res) => {
   }
   try {
     // Verificar se o consumível existe
-    const check = await db.query("SELECT id FROM consumivel WHERE id = $1", [consumivelId]);
+    const check = await db.query("SELECT id FROM consumivel WHERE id = $1", [
+      consumivelId,
+    ]);
     if (check.rows.length === 0) {
       return res.status(404).json({ erro: "Consumível não encontrado" });
     }
@@ -799,12 +783,98 @@ router.get("/movimentos-stock/consumivel/:consumivelId", async (req, res) => {
       `SELECT * FROM movimento_stock
        WHERE consumivel_id = $1
        ORDER BY data_hora DESC`,
-      [consumivelId]
+      [consumivelId],
     );
     res.json(result.rows);
   } catch (err) {
     console.error(err);
     res.status(500).json({ erro: "Erro ao listar movimentos" });
+  }
+});
+
+// 3.2.12.4. CRUD itens de avaliação (admin)
+// GET /api/admin/itens-avaliacao - listar
+router.get("/itens-avaliacao", async (req, res) => {
+  try {
+    const result = await db.query("SELECT * FROM item_avaliacao ORDER BY nome");
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao listar itens de avaliação" });
+  }
+});
+
+// POST /api/admin/itens-avaliacao - criar
+router.post("/itens-avaliacao", async (req, res) => {
+  const { nome, descricao } = req.body;
+  if (!nome) {
+    return res.status(400).json({ erro: "Nome é obrigatório" });
+  }
+  try {
+    const result = await db.query(
+      "INSERT INTO item_avaliacao (nome, descricao) VALUES ($1, $2) RETURNING *",
+      [nome, descricao || null],
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao criar item de avaliação" });
+  }
+});
+
+// PUT /api/admin/itens-avaliacao/:id - editar
+router.put("/itens-avaliacao/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
+  const { nome, descricao } = req.body;
+  if (!nome) {
+    return res.status(400).json({ erro: "Nome é obrigatório" });
+  }
+  try {
+    const result = await db.query(
+      "UPDATE item_avaliacao SET nome = $1, descricao = $2 WHERE id = $3 RETURNING *",
+      [nome, descricao || null, id],
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Item não encontrado" });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao editar item de avaliação" });
+  }
+});
+
+// DELETE /api/admin/itens-avaliacao/:id - eliminar (apenas se não tiver dependências)
+router.delete("/itens-avaliacao/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
+
+  try {
+    // Verificar se já foi utilizado em alguma avaliação
+    const check = await db.query(
+      "SELECT 1 FROM avaliacao_item WHERE item_id = $1 LIMIT 1",
+      [id],
+    );
+    if (check.rows.length > 0) {
+      return res
+        .status(400)
+        .json({
+          erro: "Item já foi utilizado em avaliações e não pode ser eliminado",
+        });
+    }
+
+    const result = await db.query(
+      "DELETE FROM item_avaliacao WHERE id = $1 RETURNING id",
+      [id],
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Item não encontrado" });
+    }
+    res.json({ mensagem: "Item eliminado com sucesso" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao eliminar item de avaliação" });
   }
 });
 
