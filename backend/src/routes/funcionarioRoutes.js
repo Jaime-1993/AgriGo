@@ -267,7 +267,7 @@ router.put(
   },
 );
 
-// 3.2.8.5. PUT /api/registo-diario/:id/terminar - terminar jornada
+// 3.2.8.5. PUT /api/registo-diario/:id/terminar - terminar jornada e actualizar serviço
 router.put(
   "/registo-diario/:id/terminar",
   authenticateToken,
@@ -308,13 +308,52 @@ router.put(
         });
       }
 
+      // Obter a data do registo diário
+      const dataRegistoRes = await db.query(
+        "SELECT data FROM registo_diario WHERE id = $1",
+        [registoId],
+      );
+      const dataRegisto = dataRegistoRes.rows[0].data;
+
+      // Obter o(s) serviço(s) associado(s) a este registo diário
+      const servicosRes = await db.query(
+        `SELECT DISTINCT ts.servico_id
+         FROM registo_tarefa rt
+         JOIN tarefa_servico ts ON rt.tarefa_servico_id = ts.id
+         WHERE rt.registo_diario_id = $1`,
+        [registoId],
+      );
+
+      await db.query("BEGIN");
+
       // Atualizar o registo diário com as horas reais
       await db.query(
         "UPDATE registo_diario SET hora_inicio = $1, hora_fim = $2 WHERE id = $3",
         [horaInicioReal, horaFimReal, registoId],
       );
 
-      // Calcular horas trabalhadas: soma das durações das tarefas - soma das durações das pausas
+      // Para cada serviço, actualizar data_inicio_real e data_fim_real
+      for (const row of servicosRes.rows) {
+        const servicoId = row.servico_id;
+
+        // data_inicio_real: a data mais antiga entre as tarefas do serviço
+        await db.query(
+          `UPDATE servico
+           SET data_inicio_real = COALESCE(data_inicio_real, $1)
+           WHERE id = $2 AND (data_inicio_real IS NULL OR data_inicio_real > $1)`,
+          [dataRegisto, servicoId],
+        );
+
+        // data_fim_real: a data mais recente entre as tarefas do serviço
+        await db.query(
+          `UPDATE servico
+           SET data_fim_real = $1
+           WHERE id = $2 AND (data_fim_real IS NULL OR data_fim_real < $1)`,
+          [dataRegisto, servicoId],
+        );
+      }
+
+      // Calcular horas trabalhadas
       const tarefasRes = await db.query(
         `SELECT EXTRACT(EPOCH FROM (hora_fim - hora_inicio)) / 3600 as horas
          FROM registo_tarefa
@@ -335,6 +374,8 @@ router.put(
 
       const horasTrabalhadas = totalTarefas - totalPausas;
 
+      await db.query("COMMIT");
+
       res.json({
         mensagem: "Jornada terminada",
         registo_diario_id: registoId,
@@ -343,6 +384,7 @@ router.put(
         horas_trabalhadas: horasTrabalhadas.toFixed(2),
       });
     } catch (err) {
+      await db.query("ROLLBACK");
       console.error(err);
       res.status(500).json({ erro: "Erro ao terminar jornada" });
     }
