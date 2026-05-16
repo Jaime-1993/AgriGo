@@ -350,7 +350,40 @@ router.get("/eficiencia-horas/servicos", async (req, res) => {
 
 // 3.2.11.5. GET /api/admin/relatorios/top-consumiveis
 router.get("/top-consumiveis", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const { dataInicio, dataFim } = req.query;
+  try {
+    let sql = `
+      SELECT
+        c.id AS consumivel_id,
+        c.nome,
+        c.unidade,
+        COALESCE(SUM(sc.quantidade_usada), 0) AS quantidade_total,
+        COALESCE(SUM(sc.quantidade_usada * sc.custo_unitario), 0) AS custo_total
+      FROM servico_consumivel sc
+      JOIN consumivel c ON sc.consumivel_id = c.id
+      JOIN servico s ON sc.servico_id = s.id
+      WHERE s.estado = 'concluído'
+    `;
+
+    const params = [];
+    let idx = 1;
+    if (dataInicio) {
+      sql += ` AND sc.data_hora >= $${idx++}`;
+      params.push(dataInicio);
+    }
+    if (dataFim) {
+      sql += ` AND sc.data_hora <= $${idx++}`;
+      params.push(dataFim);
+    }
+    sql += ` GROUP BY c.id, c.nome, c.unidade
+             ORDER BY quantidade_total DESC`;
+
+    const result = await db.query(sql, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao gerar relatório de top consumíveis" });
+  }
 });
 
 module.exports = router;
