@@ -239,12 +239,116 @@ router.get("/rentabilidade-clientes", async (req, res) => {
   }
 });
 
-// 3.2.11.3. GET /api/admin/relatorios/eficiencia-horas
-router.get("/eficiencia-horas", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+// 3.2.11.3. GET /api/admin/relatorios/eficiencia-horas/tarefas
+router.get("/eficiencia-horas/tarefas", async (req, res) => {
+  const { dataInicio, dataFim, servicoId } = req.query;
+  try {
+    let sql = `
+      SELECT
+        s.id AS servico_id,
+        s.data_inicio_prevista,
+        s.data_fim_prevista,
+        s.data_inicio_real,
+        s.data_fim_real,
+        c.nome AS cliente_nome,
+        ts.id AS tarefa_servico_id,
+        tp.nome AS tarefa_nome,
+        tp.descricao AS tarefa_descricao,
+        ts.horas_previstas,
+        ts.horas_efectivas,
+        COALESCE(ts.horas_efectivas - ts.horas_previstas, 0) AS desvio,
+        CASE 
+          WHEN ts.horas_efectivas IS NULL OR ts.horas_efectivas = 0 THEN NULL
+          ELSE ROUND((ts.horas_previstas / ts.horas_efectivas) * 100, 2)
+        END AS eficiencia_percentual
+      FROM tarefa_servico ts
+      JOIN servico s ON ts.servico_id = s.id
+      JOIN pedido p ON s.pedido_id = p.id
+      JOIN cliente c ON p.cliente_id = c.id
+      JOIN tarefa_parametrizada tp ON ts.tarefa_parametrizada_id = tp.id
+      WHERE s.estado = 'concluído'
+    `;
+
+    const params = [];
+    let idx = 1;
+    if (dataInicio) {
+      sql += ` AND s.data_fim_real >= $${idx++}`;
+      params.push(dataInicio);
+    }
+    if (dataFim) {
+      sql += ` AND s.data_fim_real <= $${idx++}`;
+      params.push(dataFim);
+    }
+    if (servicoId) {
+      sql += ` AND s.id = $${idx++}`;
+      params.push(servicoId);
+    }
+    sql += ` ORDER BY s.data_fim_real DESC, ts.id`;
+
+    const result = await db.query(sql, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res
+      .status(500)
+      .json({ erro: "Erro ao gerar relatório de eficiência por tarefa" });
+  }
 });
 
-// 3.2.11.4. GET /api/admin/relatorios/top-consumiveis
+// 3.2.11.4. GET /api/admin/relatorios/eficiencia-horas/servicos
+router.get("/eficiencia-horas/servicos", async (req, res) => {
+  const { dataInicio, dataFim, servicoId } = req.query;
+  try {
+    let sql = `
+      SELECT
+        s.id AS servico_id,
+        s.data_inicio_prevista,
+        s.data_fim_prevista,
+        s.data_inicio_real,
+        s.data_fim_real,
+        c.nome AS cliente_nome,
+        SUM(ts.horas_previstas) AS total_horas_previstas,
+        SUM(ts.horas_efectivas) AS total_horas_efectivas,
+        SUM(COALESCE(ts.horas_efectivas - ts.horas_previstas, 0)) AS desvio_total,
+        CASE 
+          WHEN SUM(ts.horas_efectivas) IS NULL OR SUM(ts.horas_efectivas) = 0 THEN NULL
+          ELSE ROUND((SUM(ts.horas_previstas) / SUM(ts.horas_efectivas)) * 100, 2)
+        END AS eficiencia_media_percentual
+      FROM tarefa_servico ts
+      JOIN servico s ON ts.servico_id = s.id
+      JOIN pedido p ON s.pedido_id = p.id
+      JOIN cliente c ON p.cliente_id = c.id
+      WHERE s.estado = 'concluído'
+    `;
+
+    const params = [];
+    let idx = 1;
+    if (dataInicio) {
+      sql += ` AND s.data_fim_real >= $${idx++}`;
+      params.push(dataInicio);
+    }
+    if (dataFim) {
+      sql += ` AND s.data_fim_real <= $${idx++}`;
+      params.push(dataFim);
+    }
+    if (servicoId) {
+      sql += ` AND s.id = $${idx++}`;
+      params.push(servicoId);
+    }
+    sql += ` GROUP BY s.id, s.data_inicio_prevista, s.data_fim_prevista, s.data_inicio_real, s.data_fim_real, c.nome
+             ORDER BY s.data_fim_real DESC`;
+
+    const result = await db.query(sql, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res
+      .status(500)
+      .json({ erro: "Erro ao gerar relatório de eficiência por serviço" });
+  }
+});
+
+// 3.2.11.5. GET /api/admin/relatorios/top-consumiveis
 router.get("/top-consumiveis", async (req, res) => {
   res.status(501).json({ erro: "Não implementado" });
 });
