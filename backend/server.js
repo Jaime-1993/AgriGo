@@ -46,6 +46,10 @@ app.use('/api/anomalias', anomaliaRoutes);
 const adminRoutes = require('./src/routes/adminRoutes');
 app.use('/api/admin', adminRoutes);
 
+// Rotas para relatórios
+const relatorioRoutes = require('./src/routes/relatorioRoutes');
+app.use('/api/admin/relatorios', relatorioRoutes);
+
 // ---------- Middleware de autenticação (protege rotas privadas)
 const authenticateToken = require('./src/middlewares/authMiddleware');
 
