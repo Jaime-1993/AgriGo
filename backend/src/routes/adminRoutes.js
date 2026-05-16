@@ -733,13 +733,79 @@ router.delete("/consumiveis/:id", async (req, res) => {
 });
 
 // 3.2.10.7. Movimentos de stock
-// POST /api/admin/movimentos-stock - registar entrada (consumivelId, quantidade, custoUnitario, observacao opcional)
+// POST /api/admin/movimentos-stock - registar entrada (compra)
 router.post("/movimentos-stock", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const { consumivelId, quantidade, custoUnitario, observacao } = req.body;
+  if (!consumivelId || !quantidade || !custoUnitario) {
+    return res.status(400).json({ erro: "consumivelId, quantidade e custoUnitario são obrigatórios" });
+  }
+  if (quantidade <= 0 || custoUnitario <= 0) {
+    return res.status(400).json({ erro: "Quantidade e custo unitário devem ser positivos" });
+  }
+
+  const client = await db.connect();
+  try {
+    // Verificar se o consumível existe
+    const consumivelRes = await client.query(
+      "SELECT id, quantidade_stock FROM consumivel WHERE id = $1",
+      [consumivelId]
+    );
+    if (consumivelRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Consumível não encontrado" });
+    }
+
+    await client.query("BEGIN");
+
+    // Inserir movimento de stock (entrada)
+    const movimento = await client.query(
+      `INSERT INTO movimento_stock (consumivel_id, tipo, quantidade, custo_unitario, observacao)
+       VALUES ($1, 'entrada', $2, $3, $4) RETURNING *`,
+      [consumivelId, quantidade, custoUnitario, observacao || null]
+    );
+
+    // Actualizar quantidade_stock e custo_unitario do consumível
+    await client.query(
+      `UPDATE consumivel
+       SET quantidade_stock = quantidade_stock + $1,
+           custo_unitario = $2
+       WHERE id = $3`,
+      [quantidade, custoUnitario, consumivelId]
+    );
+
+    await client.query("COMMIT");
+    res.status(201).json(movimento.rows[0]);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao registar entrada de stock" });
+  } finally {
+    client.release();
+  }
 });
-// GET /api/admin/movimentos-stock/consumivel/:consumivelId - listar movimentos do consumível
+
+// GET /api/admin/movimentos-stock/consumivel/:consumivelId - listar movimentos (entradas e saídas)
 router.get("/movimentos-stock/consumivel/:consumivelId", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const consumivelId = parseInt(req.params.consumivelId);
+  if (isNaN(consumivelId)) {
+    return res.status(400).json({ erro: "ID inválido" });
+  }
+  try {
+    // Verificar se o consumível existe
+    const check = await db.query("SELECT id FROM consumivel WHERE id = $1", [consumivelId]);
+    if (check.rows.length === 0) {
+      return res.status(404).json({ erro: "Consumível não encontrado" });
+    }
+    const result = await db.query(
+      `SELECT * FROM movimento_stock
+       WHERE consumivel_id = $1
+       ORDER BY data_hora DESC`,
+      [consumivelId]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao listar movimentos" });
+  }
 });
 
 module.exports = router;
