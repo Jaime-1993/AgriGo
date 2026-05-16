@@ -470,19 +470,95 @@ router.delete("/funcionarios/:id", async (req, res) => {
 // 3.2.10.5. CRUD equipamentos
 // GET /api/admin/equipamentos - listar
 router.get("/equipamentos", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  try {
+    const result = await db.query(
+      "SELECT * FROM equipamento ORDER BY id"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao listar equipamentos" });
+  }
 });
+
 // POST /api/admin/equipamentos - criar
 router.post("/equipamentos", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const { nome, descricao, estado, custo_hora } = req.body;
+  if (!nome || !estado || custo_hora == null) {
+    return res.status(400).json({ erro: "Nome, estado e custo_hora são obrigatórios" });
+  }
+  const estadosValidos = ['operacional', 'avariado', 'manutenção'];
+  if (!estadosValidos.includes(estado)) {
+    return res.status(400).json({ erro: "Estado inválido. Use: operacional, avariado, manutenção" });
+  }
+  try {
+    const result = await db.query(
+      `INSERT INTO equipamento (nome, descricao, estado, custo_hora)
+       VALUES ($1, $2, $3, $4) RETURNING *`,
+      [nome, descricao || null, estado, custo_hora]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao criar equipamento" });
+  }
 });
+
 // PUT /api/admin/equipamentos/:id - editar
 router.put("/equipamentos/:id", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
+  const { nome, descricao, estado, custo_hora } = req.body;
+  if (!nome || !estado || custo_hora == null) {
+    return res.status(400).json({ erro: "Nome, estado e custo_hora são obrigatórios" });
+  }
+  const estadosValidos = ['operacional', 'avariado', 'manutenção'];
+  if (!estadosValidos.includes(estado)) {
+    return res.status(400).json({ erro: "Estado inválido. Use: operacional, avariado, manutenção" });
+  }
+  try {
+    const result = await db.query(
+      `UPDATE equipamento SET nome = $1, descricao = $2, estado = $3, custo_hora = $4
+       WHERE id = $5 RETURNING *`,
+      [nome, descricao || null, estado, custo_hora, id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Equipamento não encontrado" });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao editar equipamento" });
+  }
 });
-// PUT /api/admin/equipamentos/:id/desativar - desativar
-router.put("/equipamentos/:id/desativar", async (req, res) => {
-  res.status(501).json({ erro: "Não implementado" });
+
+// DELETE /api/admin/equipamentos/:id - eliminar (apenas se não houver dependências)
+router.delete("/equipamentos/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
+
+  try {
+    // Verificar se existe em servico_equipamento
+    const check = await db.query(
+      "SELECT 1 FROM servico_equipamento WHERE equipamento_id = $1 LIMIT 1",
+      [id]
+    );
+    if (check.rows.length > 0) {
+      return res.status(400).json({ erro: "Equipamento está associado a serviços e não pode ser eliminado" });
+    }
+
+    const result = await db.query(
+      "DELETE FROM equipamento WHERE id = $1 RETURNING id",
+      [id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Equipamento não encontrado" });
+    }
+    res.json({ mensagem: "Equipamento eliminado com sucesso" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao eliminar equipamento" });
+  }
 });
 
 // 3.2.10.6. CRUD consumíveis
