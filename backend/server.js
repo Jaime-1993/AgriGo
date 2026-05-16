@@ -50,6 +50,10 @@ app.use('/api/admin', adminRoutes);
 const relatorioRoutes = require('./src/routes/relatorioRoutes');
 app.use('/api/admin/relatorios', relatorioRoutes);
 
+//Rotas para avaliações
+const avaliacaoRoutes = require('./src/routes/avaliacaoRoutes');
+app.use('/api/avaliacoes', avaliacaoRoutes);
+
 // ---------- Middleware de autenticação (protege rotas privadas)
 const authenticateToken = require('./src/middlewares/authMiddleware');
 
