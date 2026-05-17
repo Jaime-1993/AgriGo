@@ -66,7 +66,7 @@ router.post('/login', async (req, res) => {
       { expiresIn: '7d' }
     );      
 
-    res.json({ token, perfil, id: utilizador.id });
+    res.json({ token, perfil, id: utilizador.id, nome: utilizador.nome });
   } catch (err) {
     console.error(err);
     res.status(500).json({ erro: 'Erro interno no servidor' });
