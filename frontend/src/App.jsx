@@ -5,14 +5,15 @@ import PrivateRoute from './components/PrivateRoute';
 
 // Páginas públicas
 import Login from './pages/Login';
+import LoginStaff from './pages/LoginStaff';
 
 // Páginas protegidas do cliente
 import ClienteDashboard from './pages/cliente/ClienteDashboard';
+import FuncionarioDashboard from './pages/funcionario/FuncionarioDashboard';
+import AdminDashboard from './pages/admin/AdminDashboard';
 
 // (Outras páginas serão importadas mais tarde)
 // import Registo from './pages/Registo';
-// import FuncionarioDashboard from './pages/funcionario/FuncionarioDashboard';
-// import AdminDashboard from './pages/admin/AdminDashboard';
 
 function App() {
   const { user } = useContext(AuthContext);
@@ -21,6 +22,7 @@ function App() {
     <Routes>
       {/* Rotas públicas */}
       <Route path="/login" element={<Login />} />
+      <Route path="/login-staff" element={<LoginStaff />} />
       {/* <Route path="/registo" element={<Registo />} /> */}
 
       {/* Rotas do Cliente (protegidas) */}
@@ -33,9 +35,25 @@ function App() {
         }
       />
 
-      {/* (Rotas de funcionário e admin serão adicionadas depois) */}
-      {/* <Route path="/funcionario" element={...} /> */}
-      {/* <Route path="/admin" element={...} /> */}
+      {/* Rotas do Funcionário (protegidas) */}
+      <Route
+        path="/funcionario"
+        element={
+          <PrivateRoute allowedProfiles={['funcionario']} loginPath="/login-staff">
+            <FuncionarioDashboard />
+          </PrivateRoute>
+        }
+      />
+
+      {/* Rotas do Administrador (protegidas) */}
+      <Route
+        path="/administrador"
+        element={
+          <PrivateRoute allowedProfiles={['administrador']} loginPath="/login-staff">
+            <AdminDashboard />
+          </PrivateRoute>
+        }
+      />
 
       {/* Rota padrão – redireciona conforme autenticação e perfil */}
       <Route
