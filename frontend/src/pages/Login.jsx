@@ -23,7 +23,7 @@ function Login() {
   };
 
   const handleRegisto = () => {
-    navigate('/registo'); // ainda não implementado
+    navigate('/registo');
   };
 
   return (

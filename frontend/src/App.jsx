@@ -6,6 +6,7 @@ import PrivateRoute from './components/PrivateRoute';
 // Páginas públicas
 import Login from './pages/Login';
 import LoginStaff from './pages/LoginStaff';
+import Registo from './pages/Registo';
 
 // Páginas protegidas do cliente
 import ClienteDashboard from './pages/cliente/ClienteDashboard';
@@ -23,7 +24,7 @@ function App() {
       {/* Rotas públicas */}
       <Route path="/login" element={<Login />} />
       <Route path="/login-staff" element={<LoginStaff />} />
-      {/* <Route path="/registo" element={<Registo />} /> */}
+      <Route path="/registo" element={<Registo />} />
 
       {/* Rotas do Cliente (protegidas) */}
       <Route
