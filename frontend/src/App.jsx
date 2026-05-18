@@ -10,7 +10,13 @@ import Registo from './pages/Registo';
 
 // Páginas protegidas do cliente
 import ClienteDashboard from './pages/cliente/ClienteDashboard';
+import CriarPedido from './pages/cliente/CriarPedido';
+import ConsultarPedidos from './pages/cliente/ConsultarPedidos';
+
+// Páginas protegidas do funcionário
 import FuncionarioDashboard from './pages/funcionario/FuncionarioDashboard';
+
+// Páginas protegidas do administrador
 import AdminDashboard from './pages/admin/AdminDashboard';
 
 // (Outras páginas serão importadas mais tarde)
@@ -35,6 +41,16 @@ function App() {
           </PrivateRoute>
         }
       />
+      <Route path="/cliente/pedidos/novo" element={
+        <PrivateRoute allowedProfiles={['cliente']} loginPath="/login">
+          <CriarPedido />
+        </PrivateRoute>
+      } />
+      <Route path="/cliente/pedidos" element={
+        <PrivateRoute allowedProfiles={['cliente']} loginPath="/login">
+          <ConsultarPedidos />
+        </PrivateRoute>
+      } />
 
       {/* Rotas do Funcionário (protegidas) */}
       <Route
