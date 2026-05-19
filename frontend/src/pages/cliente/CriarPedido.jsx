@@ -236,7 +236,10 @@ function CriarPedido() {
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${fundo})`, backgroundAttachment: 'fixed' }}
+      style={{
+        backgroundImage: `url(${fundo})`,
+        backgroundAttachment: "fixed",
+      }}
     >
       <div className="absolute inset-0 bg-black/50"></div>
 
@@ -464,20 +467,22 @@ function CriarPedido() {
               />
             </div>
 
-            <div className="flex justify-end gap-4">
-              <button
-                type="button"
-                onClick={() => navigate("/cliente")}
-                className="border border-gray-300 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-50 transition"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="bg-green-800 hover:bg-green-900 text-white px-6 py-2 rounded-lg transition"
-              >
-                Submeter Pedido
-              </button>
+            <div className="flex flex-col gap-2 pt-4">
+              <div className="flex justify-center sm:justify-end gap-3">
+                <button
+                  type="submit"
+                  className="bg-green-800 hover:bg-green-900 text-white font-semibold py-2 px-6 rounded-lg transition"
+                >
+                  Submeter Pedido
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/cliente")}
+                  className="border border-gray-300 text-gray-700 hover:bg-gray-50 font-semibold py-2 px-6 rounded-lg transition"
+                >
+                  Cancelar
+                </button>
+              </div>
             </div>
           </form>
 
