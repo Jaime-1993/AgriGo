@@ -65,9 +65,9 @@ function Registo() {
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${fundo})` }}
+      style={{ backgroundImage: `url(${fundo})`, backgroundAttachment: 'fixed' }}
     >
-      <div className="absolute inset-0 bg-black/40"></div>
+      <div className="absolute inset-0 bg-black/50"></div>
 
       <div className="relative z-10 min-h-screen flex items-center justify-center p-4 md:p-8">
         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl mx-auto overflow-hidden">

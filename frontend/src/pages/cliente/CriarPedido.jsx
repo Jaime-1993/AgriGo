@@ -236,9 +236,9 @@ function CriarPedido() {
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${fundo})` }}
+      style={{ backgroundImage: `url(${fundo})`, backgroundAttachment: 'fixed' }}
     >
-      <div className="absolute inset-0 bg-black/40"></div>
+      <div className="absolute inset-0 bg-black/50"></div>
 
       <div className="relative z-10 min-h-screen flex items-center justify-center p-4 md:p-8">
         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl mx-auto overflow-hidden">
@@ -387,33 +387,33 @@ function CriarPedido() {
                 Localização
               </label>
               <div className="flex flex-wrap gap-2 mb-2">
-  <input
-    type="text"
-    placeholder="Pesquisar morada ou coordenadas"
-    value={enderecoPesquisa}
-    onChange={(e) => {
-      setEnderecoPesquisa(e.target.value);
-      setErroLocalizacao("");
-    }}
-    className="flex-1 min-w-[150px] border border-gray-300 rounded-lg px-3 py-2"
-  />
-  <button
-    type="button"
-    onClick={geocode}
-    disabled={carregando}
-    className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg"
-  >
-    {carregando ? "A procurar..." : "Pesquisar"}
-  </button>
-  <button
-    type="button"
-    onClick={usarMinhaLocalizacao}
-    disabled={carregando}
-    className="w-full sm:w-auto bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg flex items-center justify-center gap-1"
-  >
-    📍 Usar a minha localização
-  </button>
-</div>
+                <input
+                  type="text"
+                  placeholder="Pesquisar morada ou coordenadas"
+                  value={enderecoPesquisa}
+                  onChange={(e) => {
+                    setEnderecoPesquisa(e.target.value);
+                    setErroLocalizacao("");
+                  }}
+                  className="flex-1 min-w-[150px] border border-gray-300 rounded-lg px-3 py-2"
+                />
+                <button
+                  type="button"
+                  onClick={geocode}
+                  disabled={carregando}
+                  className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg"
+                >
+                  {carregando ? "A procurar..." : "Pesquisar"}
+                </button>
+                <button
+                  type="button"
+                  onClick={usarMinhaLocalizacao}
+                  disabled={carregando}
+                  className="w-full sm:w-auto bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg flex items-center justify-center gap-1"
+                >
+                  📍 Usar a minha localização
+                </button>
+              </div>
               {erroLocalizacao && (
                 <div className="bg-red-100 text-red-700 p-2 rounded text-sm mb-2">
                   {erroLocalizacao}

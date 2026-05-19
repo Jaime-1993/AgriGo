@@ -28,7 +28,7 @@ function LoginStaff() {
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${fundo})` }}
+      style={{ backgroundImage: `url(${fundo})`, backgroundAttachment: 'fixed' }}
     >
       <div className="absolute inset-0 bg-black/50"></div>
 
