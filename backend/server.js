@@ -12,11 +12,13 @@ app.use(express.json());        // transforma JSON do body em objeto JS
 app.use(morgan('dev'));         // logging de pedidos no console
 
 
-// ---------- Rotas públicas
-// Rota de teste (health check)
+// Rotas públicas (não requerem autenticação)
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', timestamp: new Date() });
 });
+
+const publicRoutes = require('./src/routes/publicRoutes');
+app.use('/api', publicRoutes);
 
 // Rotas de autenticação (registo, login, logout)
 const authRoutes = require('./src/routes/authRoutes');
