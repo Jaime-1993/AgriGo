@@ -87,4 +87,27 @@ router.get('/servico/:servicoId', authenticateToken, async (req, res) => {
   }
 });
 
+// GET /api/anomalias/recentes - listar últimas anomalias (admin)
+router.get('/recentes', authenticateToken, async (req, res) => {
+  if (req.user.perfil !== 'administrador') {
+    return res.status(403).json({ erro: 'Apenas administradores' });
+  }
+  const limite = parseInt(req.query.limit) || 5;
+  try {
+    const result = await db.query(
+      `SELECT a.id, a.servico_id, a.funcionario_id, a.justificacao, a.data_hora, a.foto_url,
+              s.pedido_id
+       FROM anomalia a
+       JOIN servico s ON a.servico_id = s.id
+       ORDER BY a.data_hora DESC
+       LIMIT $1`,
+      [limite]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao listar anomalias recentes' });
+  }
+});
+
 module.exports = router;
