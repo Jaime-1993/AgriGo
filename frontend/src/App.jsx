@@ -1,23 +1,24 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
-import { useContext } from 'react';
-import AuthContext from './contexts/AuthContext';
-import PrivateRoute from './components/PrivateRoute';
+import { Routes, Route, Navigate } from "react-router-dom";
+import { useContext } from "react";
+import AuthContext from "./contexts/AuthContext";
+import PrivateRoute from "./components/PrivateRoute";
 
 // Páginas públicas
-import Login from './pages/Login';
-import LoginStaff from './pages/LoginStaff';
-import Registo from './pages/Registo';
+import Login from "./pages/Login";
+import LoginStaff from "./pages/LoginStaff";
+import Registo from "./pages/Registo";
 
 // Páginas protegidas do cliente
-import ClienteDashboard from './pages/cliente/ClienteDashboard';
-import CriarPedido from './pages/cliente/CriarPedido';
-import ConsultarPedidos from './pages/cliente/ConsultarPedidos';
+import ClienteDashboard from "./pages/cliente/ClienteDashboard";
+import CriarPedido from "./pages/cliente/CriarPedido";
+import ConsultarPedidos from "./pages/cliente/ConsultarPedidos";
 
 // Páginas protegidas do funcionário
-import FuncionarioDashboard from './pages/funcionario/FuncionarioDashboard';
+import FuncionarioDashboard from "./pages/funcionario/FuncionarioDashboard";
 
 // Páginas protegidas do administrador
-import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminDashboard from "./pages/admin/AdminDashboard";
+import AdminPedidos from './pages/admin/AdminPedidos';
 
 // (Outras páginas serão importadas mais tarde)
 // import Registo from './pages/Registo';
@@ -36,27 +37,36 @@ function App() {
       <Route
         path="/cliente"
         element={
-          <PrivateRoute allowedProfiles={['cliente']} loginPath="/login">
+          <PrivateRoute allowedProfiles={["cliente"]} loginPath="/login">
             <ClienteDashboard />
           </PrivateRoute>
         }
       />
-      <Route path="/cliente/pedidos/novo" element={
-        <PrivateRoute allowedProfiles={['cliente']} loginPath="/login">
-          <CriarPedido />
-        </PrivateRoute>
-      } />
-      <Route path="/cliente/pedidos" element={
-        <PrivateRoute allowedProfiles={['cliente']} loginPath="/login">
-          <ConsultarPedidos />
-        </PrivateRoute>
-      } />
+      <Route
+        path="/cliente/pedidos/novo"
+        element={
+          <PrivateRoute allowedProfiles={["cliente"]} loginPath="/login">
+            <CriarPedido />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/cliente/pedidos"
+        element={
+          <PrivateRoute allowedProfiles={["cliente"]} loginPath="/login">
+            <ConsultarPedidos />
+          </PrivateRoute>
+        }
+      />
 
       {/* Rotas do Funcionário (protegidas) */}
       <Route
         path="/funcionario"
         element={
-          <PrivateRoute allowedProfiles={['funcionario']} loginPath="/login-staff">
+          <PrivateRoute
+            allowedProfiles={["funcionario"]}
+            loginPath="/login-staff"
+          >
             <FuncionarioDashboard />
           </PrivateRoute>
         }
@@ -66,8 +76,22 @@ function App() {
       <Route
         path="/administrador"
         element={
-          <PrivateRoute allowedProfiles={['administrador']} loginPath="/login-staff">
+          <PrivateRoute
+            allowedProfiles={["administrador"]}
+            loginPath="/login-staff"
+          >
             <AdminDashboard />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/administrador/pedidos"
+        element={
+          <PrivateRoute
+            allowedProfiles={["administrador"]}
+            loginPath="/login-staff"
+          >
+            <AdminPedidos />
           </PrivateRoute>
         }
       />
@@ -76,7 +100,11 @@ function App() {
       <Route
         path="*"
         element={
-          user ? <Navigate to={`/${user.perfil}`} replace /> : <Navigate to="/login" replace />
+          user ? (
+            <Navigate to={`/${user.perfil}`} replace />
+          ) : (
+            <Navigate to="/login" replace />
+          )
         }
       />
     </Routes>
