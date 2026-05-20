@@ -168,21 +168,22 @@ router.get('/pedido/:pedidoId', authenticateToken, async (req, res) => {
   const pedidoId = parseInt(req.params.pedidoId);
   if (isNaN(pedidoId)) return res.status(400).json({ erro: 'pedidoId inválido' });
 
-  // Verificar permissão (admin ou dono do pedido)
   const temPermissao = await isDonoPedido(req.user.id, pedidoId, req.user.perfil);
   if (!temPermissao) {
     return res.status(403).json({ erro: 'Sem permissão para aceder a este pedido' });
   }
 
   try {
-    // Obter orcamento_id do pedido
     const orcRes = await db.query('SELECT id FROM orcamento WHERE pedido_id = $1', [pedidoId]);
     if (orcRes.rows.length === 0) {
       return res.status(404).json({ erro: 'Pedido não tem orçamento' });
     }
     const orcamentoId = orcRes.rows[0].id;
 
-    // Procurar a versão mais recente com estado 'enviado'; se não existir, a última versão
+    // Obter duracao_estimada_horas
+    const orcamentoData = await db.query('SELECT duracao_estimada_horas FROM orcamento WHERE id = $1', [orcamentoId]);
+    const duracaoEstimadaHoras = orcamentoData.rows[0]?.duracao_estimada_horas;
+
     let versaoId = null;
     let versaoNumero = null;
 
@@ -209,14 +210,12 @@ router.get('/pedido/:pedidoId', authenticateToken, async (req, res) => {
       versaoNumero = ultimaRes.rows[0].versao;
     }
 
-    // Obter estado actual da versão
     const estadoActualRes = await db.query(
       `SELECT estado FROM orcamento_estado WHERE versao_id = $1 ORDER BY data_hora DESC LIMIT 1`,
       [versaoId]
     );
     const estadoActual = estadoActualRes.rows[0]?.estado || 'desconhecido';
 
-    // Obter itens
     const itensRes = await db.query(
       `SELECT os.servico_parametrizado_id, os.quantidade, os.preco_unitario, sp.nome
        FROM orcamento_servico os
@@ -225,7 +224,6 @@ router.get('/pedido/:pedidoId', authenticateToken, async (req, res) => {
       [versaoId]
     );
 
-    // Obter histórico de estados
     const historicoRes = await db.query(
       `SELECT estado, data_hora, observacao FROM orcamento_estado WHERE versao_id = $1 ORDER BY data_hora ASC`,
       [versaoId]
@@ -237,6 +235,7 @@ router.get('/pedido/:pedidoId', authenticateToken, async (req, res) => {
       versao_id: versaoId,
       versao: versaoNumero,
       estado: estadoActual,
+      duracao_estimada_horas: duracaoEstimadaHoras,
       itens: itensRes.rows,
       historico_estados: historicoRes.rows
     });
@@ -286,9 +285,6 @@ router.put('/versoes/:versaoId/aprovar', authenticateToken, async (req, res) => 
     // Mudar estado para 'aprovado'
     await registarEstado(versaoId, 'aprovado');
 
-    // Atualizar estado do pedido para 'agendado'
-    await db.query('UPDATE pedido SET estado = $1 WHERE id = $2', ['agendado', pedidoId]);
-
     res.json({ mensagem: 'Orçamento aprovado com sucesso', versao_id: versaoId, estado: 'aprovado' });
   } catch (err) {
     console.error(err);
@@ -305,7 +301,7 @@ router.put('/versoes/:versaoId/rejeitar', authenticateToken, async (req, res) =>
   const versaoId = parseInt(req.params.versaoId);
   if (isNaN(versaoId)) return res.status(400).json({ erro: 'versaoId inválido' });
 
-  const { observacao } = req.body;
+  const { observacao } = req.body || {};
 
   try {
     const versaoInfo = await db.query(

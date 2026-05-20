@@ -54,14 +54,15 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 
   try {
-    // Verificar se pedido existe e está agendado (orçamento aprovado)
+    // Verificar se pedido existe e está orçamentado (orçamento aprovado)
     const pedidoRes = await db.query('SELECT id, estado, cliente_id FROM pedido WHERE id = $1', [pedidoId]);
     if (pedidoRes.rows.length === 0) {
       return res.status(404).json({ erro: 'Pedido não encontrado' });
     }
     const pedido = pedidoRes.rows[0];
-    if (pedido.estado !== 'agendado') {
-      return res.status(400).json({ erro: 'Pedido não está agendado (orçamento aprovado)' });
+    // Permitir apenas pedidos que estejam 'orçamentado' (já com orçamento aprovado)
+    if (pedido.estado !== 'orçamentado') {
+      return res.status(400).json({ erro: 'Pedido não está com orçamento aprovado (estado orçamentado)' });
     }
 
     // Obter orçamento aprovado
@@ -84,6 +85,9 @@ router.post('/', authenticateToken, async (req, res) => {
       [pedidoId, dataInicioPrevista, dataFimPrevista]
     );
     const servico = servicoRes.rows[0];
+
+    // Actualizar estado do pedido para 'agendado' (já que o serviço foi criado)
+    await db.query('UPDATE pedido SET estado = $1 WHERE id = $2', ['agendado', pedidoId]);
 
     // Instanciar tarefas do serviço
     const tarefasCriadas = [];
@@ -299,27 +303,118 @@ router.put('/:id/concluir', authenticateToken, async (req, res) => {
   if (isNaN(servicoId)) return res.status(400).json({ erro: 'ID inválido' });
 
   try {
-    // Verificar se serviço existe e não está já concluído
-    const servicoRes = await db.query('SELECT estado FROM servico WHERE id = $1', [servicoId]);
+    // Obter o pedido_id associado ao serviço e verificar se o serviço existe
+    const servicoRes = await db.query(
+      'SELECT s.id, s.estado, s.pedido_id FROM servico s WHERE s.id = $1',
+      [servicoId]
+    );
     if (servicoRes.rows.length === 0) {
       return res.status(404).json({ erro: 'Serviço não encontrado' });
     }
-    if (servicoRes.rows[0].estado === 'concluído') {
+    const servico = servicoRes.rows[0];
+    if (servico.estado === 'concluído') {
       return res.status(400).json({ erro: 'Serviço já está concluído' });
     }
 
     const now = new Date();
-    const result = await db.query(
-      `UPDATE servico
-       SET estado = 'concluído', data_fim_real = $1
-       WHERE id = $2
-       RETURNING *`,
-      [now, servicoId]
-    );
-    res.json(result.rows[0]);
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Atualizar serviço
+      const result = await client.query(
+        `UPDATE servico SET estado = 'concluído', data_fim_real = $1 WHERE id = $2 RETURNING *`,
+        [now, servicoId]
+      );
+
+      // Atualizar o pedido associado
+      await client.query(
+        `UPDATE pedido SET estado = 'concluído' WHERE id = $1 AND estado != 'concluído'`,
+        [servico.pedido_id]
+      );
+
+      await client.query('COMMIT');
+      res.json(result.rows[0]);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      console.error(err);
+      res.status(500).json({ erro: 'Erro ao concluir serviço e atualizar pedido' });
+    } finally {
+      client.release();
+    }
   } catch (err) {
     console.error(err);
     res.status(500).json({ erro: 'Erro ao concluir serviço' });
+  }
+});
+
+// GET /api/servicos/pedido/:pedidoId - obtém serviço com tarefas e fotos
+router.get('/pedido/:pedidoId', authenticateToken, async (req, res) => {
+  const pedidoId = parseInt(req.params.pedidoId);
+  if (isNaN(pedidoId)) return res.status(400).json({ erro: 'ID inválido' });
+
+  // Verificar permissão (cliente só vê os seus pedidos)
+  if (req.user.perfil === 'cliente') {
+    const check = await db.query(
+      'SELECT id FROM pedido WHERE id = $1 AND cliente_id = $2',
+      [pedidoId, req.user.id]
+    );
+    if (check.rows.length === 0) {
+      return res.status(403).json({ erro: 'Não tem permissão' });
+    }
+  }
+
+  try {
+    // Obter o serviço
+    const servicoRes = await db.query(
+      `SELECT s.* FROM servico s WHERE s.pedido_id = $1`,
+      [pedidoId]
+    );
+    if (servicoRes.rows.length === 0) {
+      return res.status(404).json({ erro: 'Serviço não encontrado para este pedido' });
+    }
+    const servico = servicoRes.rows[0];
+
+    // Obter as tarefas do serviço com as respetivas fotos (incluindo data e hora)
+    const tarefasRes = await db.query(
+      `SELECT
+        ts.id,
+        ts.descricao,
+        ts.horas_previstas,
+        ts.horas_efectivas,
+        COALESCE(
+          (SELECT json_agg(json_build_object('tipo', 'antes', 'url', rt.foto_antes_url, 'data', rd.data, 'hora', rt.hora_inicio))
+            FROM registo_tarefa rt
+            JOIN registo_diario rd ON rt.registo_diario_id = rd.id
+            WHERE rt.tarefa_servico_id = ts.id AND rt.foto_antes_url IS NOT NULL),
+          '[]'
+        ) AS fotos_antes,
+        COALESCE(
+          (SELECT json_agg(json_build_object('tipo', 'depois', 'url', rt.foto_depois_url, 'data', rd.data, 'hora', rt.hora_fim))
+            FROM registo_tarefa rt
+            JOIN registo_diario rd ON rt.registo_diario_id = rd.id
+            WHERE rt.tarefa_servico_id = ts.id AND rt.foto_depois_url IS NOT NULL),
+          '[]'
+        ) AS fotos_depois
+      FROM tarefa_servico ts
+      WHERE ts.servico_id = $1
+      ORDER BY ts.id`,
+      [servico.id]
+    );
+
+    // Combinar fotos antes e depois num único array
+    const tarefas = tarefasRes.rows.map(row => ({
+      id: row.id,
+      descricao: row.descricao,
+      horas_previstas: row.horas_previstas,
+      horas_efectivas: row.horas_efectivas,
+      fotos: [...(row.fotos_antes || []), ...(row.fotos_depois || [])]
+    }));
+
+    res.json({ ...servico, tarefas });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao obter serviço com tarefas' });
   }
 });
 
