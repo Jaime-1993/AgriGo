@@ -19,11 +19,9 @@ router.post("/", async (req, res) => {
     !Array.isArray(servicos) ||
     servicos.length === 0
   ) {
-    return res
-      .status(400)
-      .json({
-        erro: "data_preferencial, localizacao e servicos (array não vazio) são obrigatórios",
-      });
+    return res.status(400).json({
+      erro: "data_preferencial, localizacao e servicos (array não vazio) são obrigatórios",
+    });
   }
 
   try {
@@ -41,11 +39,9 @@ router.post("/", async (req, res) => {
       const { servico_parametrizado_id, quantidade } = item;
       if (!servico_parametrizado_id || quantidade == null) {
         // Se algum item estiver mal formatado vamos rejeitar o pedido inteiro.
-        return res
-          .status(400)
-          .json({
-            erro: "Cada serviço deve ter servico_parametrizado_id e quantidade",
-          });
+        return res.status(400).json({
+          erro: "Cada serviço deve ter servico_parametrizado_id e quantidade",
+        });
       }
       await db.query(
         `INSERT INTO pedido_servico (pedido_id, servico_parametrizado_id, quantidade)
@@ -114,83 +110,98 @@ router.get("/admin", authenticateToken, async (req, res) => {
 });
 
 // GET /api/pedidos/admin/orcamentos-pendentes
-router.get('/admin/orcamentos-pendentes', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores' });
-  }
-
-  try {
-    const result = await db.query(
-      `SELECT p.id, p.cliente_id, p.observacoes, p.data_preferencial, p.localizacao, p.estado, p.data_criacao,
-              c.nome as cliente_nome
-       FROM pedido p
-       JOIN cliente c ON p.cliente_id = c.id
-       WHERE p.estado = 'orçamentado'
-         AND EXISTS (
-           SELECT 1 FROM orcamento o
-           JOIN versao_orcamento vo ON o.id = vo.orcamento_id
-           JOIN orcamento_estado oe ON vo.id = oe.versao_id
-           WHERE o.pedido_id = p.id
-             AND oe.estado = 'enviado'
-             AND NOT EXISTS (
-               SELECT 1 FROM orcamento_estado oe2
-               WHERE oe2.versao_id = vo.id AND oe2.estado IN ('aprovado', 'rejeitado')
-             )
-         )
-       ORDER BY p.data_criacao DESC`
-    );
-    // Buscar serviços de cada pedido
-    for (let pedido of result.rows) {
-      const servicosRes = await db.query(
-        `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
-         FROM pedido_servico ps
-         JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
-         WHERE ps.pedido_id = $1`,
-        [pedido.id]
-      );
-      pedido.servicos = servicosRes.rows;
-
-      // Buscar o orçamento activo (versão enviada) com os itens
-      const orcamentoRes = await db.query(
-        `SELECT o.id as orcamento_id, vo.id as versao_id, vo.versao, o.duracao_estimada_horas, oe.estado
-         FROM orcamento o
-         JOIN versao_orcamento vo ON o.id = vo.orcamento_id
-         JOIN orcamento_estado oe ON vo.id = oe.versao_id
-         WHERE o.pedido_id = $1 AND oe.estado = 'enviado'
-         ORDER BY oe.data_hora DESC LIMIT 1`,
-        [pedido.id]
-      );
-      if (orcamentoRes.rows.length > 0) {
-        const orcamento = orcamentoRes.rows[0];
-        const itensRes = await db.query(
-          `SELECT os.servico_parametrizado_id, os.quantidade, os.preco_unitario, sp.nome
-           FROM orcamento_servico os
-           JOIN servico_parametrizado sp ON os.servico_parametrizado_id = sp.id
-           WHERE os.versao_id = $1`,
-          [orcamento.versao_id]
-        );
-        orcamento.itens = itensRes.rows;
-        pedido.orcamento = orcamento;
-      } else {
-        pedido.orcamento = null;
-      }
+router.get(
+  "/admin/orcamentos-pendentes",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "administrador") {
+      return res.status(403).json({ erro: "Apenas administradores" });
     }
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ erro: 'Erro ao listar orçamentos pendentes' });
-  }
-});
+
+    try {
+      const result = await db.query(
+        `SELECT p.id, p.cliente_id, p.observacoes, p.data_preferencial, p.localizacao, p.estado, p.data_criacao,
+          c.nome as cliente_nome, c.email as cliente_email, c.telefone as cliente_telefone
+         FROM pedido p
+         JOIN cliente c ON p.cliente_id = c.id
+         WHERE p.estado = 'orçamentado'
+           AND EXISTS (
+             SELECT 1 FROM orcamento o
+             JOIN versao_orcamento vo ON o.id = vo.orcamento_id
+             JOIN orcamento_estado oe ON vo.id = oe.versao_id
+             WHERE o.pedido_id = p.id
+               AND oe.estado = 'enviado'
+               AND NOT EXISTS (
+                 SELECT 1 FROM orcamento_estado oe2
+                 WHERE oe2.versao_id = vo.id AND oe2.estado IN ('aprovado', 'rejeitado')
+               )
+           )
+         ORDER BY p.data_criacao DESC`,
+      );
+
+      // Processar cada pedido
+      for (let pedido of result.rows) {
+        // Buscar serviços do pedido
+        const servicosRes = await db.query(
+          `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
+           FROM pedido_servico ps
+           JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
+           WHERE ps.pedido_id = $1`,
+          [pedido.id],
+        );
+        pedido.servicos = servicosRes.rows;
+
+        // Buscar TODAS as versões do orçamento (histórico)
+        const versoesRes = await db.query(
+          `SELECT vo.id as versao_id, vo.versao, o.duracao_estimada_horas,
+          (SELECT estado FROM orcamento_estado WHERE versao_id = vo.id ORDER BY data_hora DESC LIMIT 1) as estado,
+          (SELECT data_hora FROM orcamento_estado WHERE versao_id = vo.id ORDER BY data_hora DESC LIMIT 1) as data_hora
+   FROM versao_orcamento vo
+   JOIN orcamento o ON vo.orcamento_id = o.id
+   WHERE o.pedido_id = $1
+   ORDER BY vo.versao ASC`,
+          [pedido.id],
+        );
+
+        const versoes = [];
+        for (let versao of versoesRes.rows) {
+          const itensRes = await db.query(
+            `SELECT os.servico_parametrizado_id, os.quantidade, os.preco_unitario, sp.nome
+             FROM orcamento_servico os
+             JOIN servico_parametrizado sp ON os.servico_parametrizado_id = sp.id
+             WHERE os.versao_id = $1`,
+            [versao.versao_id],
+          );
+          versoes.push({
+            versao: versao.versao,
+            duracao_estimada_horas: versao.duracao_estimada_horas,
+            estado: versao.estado,
+            data_hora: versao.data_hora,
+            itens: itensRes.rows,
+          });
+        }
+        pedido.versoes = versoes;
+      }
+      res.json(result.rows);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao listar orçamentos pendentes" });
+    }
+  },
+);
 
 // GET /api/pedidos/admin/orcamentos-rejeitados - pedidos com orçamento rejeitado (e sem versão posterior enviada/aprovada)
-router.get('/admin/orcamentos-rejeitados', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores' });
-  }
+router.get(
+  "/admin/orcamentos-rejeitados",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "administrador") {
+      return res.status(403).json({ erro: "Apenas administradores" });
+    }
 
-  try {
-    const result = await db.query(
-      `SELECT p.id, p.cliente_id, p.observacoes, p.data_preferencial, p.localizacao, p.estado, p.data_criacao,
+    try {
+      const result = await db.query(
+        `SELECT p.id, p.cliente_id, p.observacoes, p.data_preferencial, p.localizacao, p.estado, p.data_criacao,
               c.nome as cliente_nome
        FROM pedido p
        JOIN cliente c ON p.cliente_id = c.id
@@ -209,51 +220,52 @@ router.get('/admin/orcamentos-rejeitados', authenticateToken, async (req, res) =
                  AND oe2.estado IN ('enviado', 'aprovado')
              )
          )
-       ORDER BY p.data_criacao DESC`
-    );
-    // Buscar serviços e orçamento rejeitado para cada pedido (igual ao pendentes)
-    for (let pedido of result.rows) {
-      // Serviços
-      const servicosRes = await db.query(
-        `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
+       ORDER BY p.data_criacao DESC`,
+      );
+      // Buscar serviços e orçamento rejeitado para cada pedido (igual ao pendentes)
+      for (let pedido of result.rows) {
+        // Serviços
+        const servicosRes = await db.query(
+          `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
          FROM pedido_servico ps
          JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
          WHERE ps.pedido_id = $1`,
-        [pedido.id]
-      );
-      pedido.servicos = servicosRes.rows;
+          [pedido.id],
+        );
+        pedido.servicos = servicosRes.rows;
 
-      // Buscar a versão rejeitada (última rejeitada)
-      const orcamentoRes = await db.query(
-        `SELECT o.id as orcamento_id, vo.id as versao_id, vo.versao, o.duracao_estimada_horas, oe.estado
+        // Buscar a versão rejeitada (última rejeitada)
+        const orcamentoRes = await db.query(
+          `SELECT o.id as orcamento_id, vo.id as versao_id, vo.versao, o.duracao_estimada_horas, oe.estado
          FROM orcamento o
          JOIN versao_orcamento vo ON o.id = vo.orcamento_id
          JOIN orcamento_estado oe ON vo.id = oe.versao_id
          WHERE o.pedido_id = $1 AND oe.estado = 'rejeitado'
          ORDER BY oe.data_hora DESC LIMIT 1`,
-        [pedido.id]
-      );
-      if (orcamentoRes.rows.length > 0) {
-        const orcamento = orcamentoRes.rows[0];
-        const itensRes = await db.query(
-          `SELECT os.servico_parametrizado_id, os.quantidade, os.preco_unitario, sp.nome
+          [pedido.id],
+        );
+        if (orcamentoRes.rows.length > 0) {
+          const orcamento = orcamentoRes.rows[0];
+          const itensRes = await db.query(
+            `SELECT os.servico_parametrizado_id, os.quantidade, os.preco_unitario, sp.nome
            FROM orcamento_servico os
            JOIN servico_parametrizado sp ON os.servico_parametrizado_id = sp.id
            WHERE os.versao_id = $1`,
-          [orcamento.versao_id]
-        );
-        orcamento.itens = itensRes.rows;
-        pedido.orcamento = orcamento;
-      } else {
-        pedido.orcamento = null;
+            [orcamento.versao_id],
+          );
+          orcamento.itens = itensRes.rows;
+          pedido.orcamento = orcamento;
+        } else {
+          pedido.orcamento = null;
+        }
       }
+      res.json(result.rows);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao listar orçamentos rejeitados" });
     }
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ erro: 'Erro ao listar orçamentos rejeitados' });
-  }
-});
+  },
+);
 
 // GET /api/pedidos - listar pedidos do cliente
 router.get("/", authenticateToken, async (req, res) => {
@@ -275,7 +287,7 @@ router.get("/", authenticateToken, async (req, res) => {
        WHERE p.cliente_id = $1
        GROUP BY p.id
        ORDER BY p.data_criacao DESC`,
-      [cliente_id]
+      [cliente_id],
     );
     res.json(result.rows);
   } catch (err) {
