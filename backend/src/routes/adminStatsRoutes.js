@@ -32,7 +32,7 @@ router.get("/indicadores", async (req, res) => {
      AND oe.estado = 'enviado'
      AND NOT EXISTS (
        SELECT 1 FROM orcamento_estado oe2
-       WHERE oe2.versao_id = vo.id AND oe2.estado = 'aprovado'
+       WHERE oe2.versao_id = vo.id AND oe2.estado IN ('aprovado', 'rejeitado')
      )`,
     );
     const orcamentosAguardam = parseInt(aguardamRes.rows[0].count, 10);

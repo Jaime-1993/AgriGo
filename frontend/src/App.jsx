@@ -20,6 +20,7 @@ import FuncionarioDashboard from "./pages/funcionario/FuncionarioDashboard";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminPedidos from "./pages/admin/AdminPedidos";
 import AdminPedidosPendentes from "./pages/admin/AdminPedidosPendentes";
+import AdminPedidosAguardamAprovacao from "./pages/admin/AdminPedidosAguardamAprovacao";
 
 // (Outras páginas serão importadas mais tarde)
 // import Registo from './pages/Registo';
@@ -104,6 +105,17 @@ function App() {
             loginPath="/login-staff"
           >
             <AdminPedidosPendentes />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/administrador/pedidos/aguardam-aprovacao"
+        element={
+          <PrivateRoute
+            allowedProfiles={["administrador"]}
+            loginPath="/login-staff"
+          >
+            <AdminPedidosAguardamAprovacao />
           </PrivateRoute>
         }
       />
