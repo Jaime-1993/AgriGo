@@ -20,6 +20,10 @@ app.get('/api/health', (req, res) => {
 const publicRoutes = require('./src/routes/publicRoutes');
 app.use('/api', publicRoutes);
 
+const publicCatalogRoutes = require('./src/routes/publicCatalogRoutes');
+app.use('/api/servicos-param', publicCatalogRoutes);
+
+
 // Rotas de autenticação (registo, login, logout)
 const authRoutes = require('./src/routes/authRoutes');
 app.use('/api/auth', authRoutes);

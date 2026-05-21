@@ -18,7 +18,8 @@ import FuncionarioDashboard from "./pages/funcionario/FuncionarioDashboard";
 
 // Páginas protegidas do administrador
 import AdminDashboard from "./pages/admin/AdminDashboard";
-import AdminPedidos from './pages/admin/AdminPedidos';
+import AdminPedidos from "./pages/admin/AdminPedidos";
+import AdminPedidosPendentes from "./pages/admin/AdminPedidosPendentes";
 
 // (Outras páginas serão importadas mais tarde)
 // import Registo from './pages/Registo';
@@ -92,6 +93,17 @@ function App() {
             loginPath="/login-staff"
           >
             <AdminPedidos />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/administrador/pedidos/pendentes"
+        element={
+          <PrivateRoute
+            allowedProfiles={["administrador"]}
+            loginPath="/login-staff"
+          >
+            <AdminPedidosPendentes />
           </PrivateRoute>
         }
       />

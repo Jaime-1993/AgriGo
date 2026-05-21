@@ -753,7 +753,10 @@ function ConsultarPedidos() {
               {modalOrcamento.orcamento?.duracao_estimada_horas && (
                 <div className="text-sm text-gray-600 text-right mt-1">
                   Duração estimada:{" "}
-                  {modalOrcamento.orcamento.duracao_estimada_horas} horas
+                  {parseFloat(
+                    modalOrcamento.orcamento.duracao_estimada_horas,
+                  ).toFixed(2)}{" "}
+                  horas
                 </div>
               )}
 
