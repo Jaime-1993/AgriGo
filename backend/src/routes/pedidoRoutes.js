@@ -78,7 +78,7 @@ router.get("/admin", authenticateToken, async (req, res) => {
   const { estado } = req.query;
   let query = `
     SELECT p.id, p.cliente_id, p.observacoes, p.data_preferencial, p.localizacao, p.estado, p.data_criacao,
-           c.nome as cliente_nome
+           c.nome as cliente_nome, c.email as cliente_email, c.telefone as cliente_telefone
     FROM pedido p
     JOIN cliente c ON p.cliente_id = c.id
   `;
@@ -202,7 +202,7 @@ router.get(
     try {
       const result = await db.query(
         `SELECT p.id, p.cliente_id, p.observacoes, p.data_preferencial, p.localizacao, p.estado, p.data_criacao,
-              c.nome as cliente_nome
+          c.nome as cliente_nome, c.email as cliente_email, c.telefone as cliente_telefone
        FROM pedido p
        JOIN cliente c ON p.cliente_id = c.id
        WHERE p.estado = 'orçamentado'

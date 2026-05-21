@@ -90,8 +90,6 @@ function AdminPedidosAguardamAprovacao() {
               <div className="space-y-2">
                 {pedidos.map((pedido) => {
                   const isExpanded = expandedId === pedido.id;
-                  const orcamento = pedido.orcamento;
-                  // Converte duração para número antes de usar
 
                   return (
                     <div

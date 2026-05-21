@@ -345,7 +345,21 @@ function AdminPedidosPendentes() {
                       </div>
                       {isExpanded && (
                         <div className="border-t border-gray-200 p-4 bg-gray-50">
-                          <div className="space-y-2">
+                          <div className="space-y-3">
+                            {/* Dados do cliente */}
+                            <div>
+                              <h4 className="font-semibold text-gray-800">
+                                Cliente
+                              </h4>
+                              <p>{pedido.cliente_nome}</p>
+                              <p className="text-sm text-gray-600">
+                                Email: {pedido.cliente_email}
+                              </p>
+                              <p className="text-sm text-gray-600">
+                                Telefone: {pedido.cliente_telefone}
+                              </p>
+                            </div>
+
                             <div>
                               <span className="font-semibold">
                                 Observações:
