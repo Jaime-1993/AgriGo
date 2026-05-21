@@ -1,9 +1,9 @@
-import { useState, useEffect, useContext } from "react";
-import { useNavigate } from "react-router-dom";
-import AuthContext from "../../contexts/AuthContext";
-import api from "../../services/api";
-import fundo from "../../assets/fundo.jpg";
-import logo from "../../assets/logo.png";
+import { useState, useEffect, useContext } from 'react';
+import { useNavigate } from 'react-router-dom';
+import AuthContext from '../../contexts/AuthContext';
+import api from '../../services/api';
+import fundo from '../../assets/fundo.jpg';
+import logo from '../../assets/logo.png';
 
 function AdminDashboard() {
   const { user, logout } = useContext(AuthContext);
@@ -11,25 +11,26 @@ function AdminDashboard() {
   const [indicadores, setIndicadores] = useState({
     pedidosPendentes: 0,
     orcamentosAguardam: 0,
+    orcamentosRejeitados: 0,
     servicosPorAgendar: 0,
     servicosEmExecucao: 0,
   });
   const [anomalias, setAnomalias] = useState([]);
   const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState("");
+  const [erro, setErro] = useState('');
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const [indicadoresRes, anomaliasRes] = await Promise.all([
-          api.get("/api/admin/indicadores"),
-          api.get("/api/anomalias/recentes?limit=5"),
+          api.get('/api/admin/indicadores'),
+          api.get('/api/anomalias/recentes?limit=5'),
         ]);
         setIndicadores(indicadoresRes.data);
         setAnomalias(anomaliasRes.data);
       } catch (err) {
         console.error(err);
-        setErro("Erro ao carregar dados do dashboard");
+        setErro('Erro ao carregar dados do dashboard');
       } finally {
         setCarregando(false);
       }
@@ -39,16 +40,13 @@ function AdminDashboard() {
 
   const handleLogout = () => {
     logout();
-    navigate("/login-staff");
+    navigate('/login-staff');
   };
 
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{
-        backgroundImage: `url(${fundo})`,
-        backgroundAttachment: "fixed",
-      }}
+      style={{ backgroundImage: `url(${fundo})`, backgroundAttachment: 'fixed' }}
     >
       <div className="absolute inset-0 bg-black/50"></div>
 
@@ -69,7 +67,7 @@ function AdminDashboard() {
             {/* Saudação e logout */}
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
               <h3 className="text-2xl font-semibold text-gray-800">
-                Bem‑vindo(a), {user?.nome || "Administrador"}!
+                Bem‑vindo(a), {user?.nome || 'Administrador'}!
               </h3>
               <button
                 onClick={handleLogout}
@@ -79,15 +77,13 @@ function AdminDashboard() {
               </button>
             </div>
 
-            {erro && (
-              <div className="bg-red-100 text-red-700 p-3 rounded">{erro}</div>
-            )}
+            {erro && <div className="bg-red-100 text-red-700 p-3 rounded">{erro}</div>}
             {carregando ? (
               <p className="text-center text-gray-500">A carregar dados...</p>
             ) : (
               <>
-                {/* Cartões de indicadores */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Cartões de indicadores (agora com cinco itens) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                   <div className="bg-blue-50 p-4 rounded-xl shadow text-center">
                     <div className="text-3xl font-bold text-blue-800">
                       {indicadores.pedidosPendentes}
@@ -102,6 +98,14 @@ function AdminDashboard() {
                     </div>
                     <div className="text-sm text-yellow-600">
                       Orçamentos a aguardar aprovação
+                    </div>
+                  </div>
+                  <div className="bg-red-50 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-red-800">
+                      {indicadores.orcamentosRejeitados}
+                    </div>
+                    <div className="text-sm text-red-600">
+                      Orçamentos rejeitados
                     </div>
                   </div>
                   <div className="bg-purple-50 p-4 rounded-xl shadow text-center">
@@ -125,39 +129,29 @@ function AdminDashboard() {
                 {/* Botões de navegação (sem ação ainda) */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                   <button
-                    onClick={() => navigate("/administrador/pedidos")}
+                    onClick={() => navigate('/administrador/pedidos')}
                     className="bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition"
                   >
-                    <h4 className="text-xl font-bold text-green-800">
-                      Pedidos
-                    </h4>
+                    <h4 className="text-xl font-bold text-green-800">Pedidos</h4>
                     <p className="text-green-700">Gerir pedidos e orçamentos</p>
                   </button>
                   <button className="bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition">
-                    <h4 className="text-xl font-bold text-green-800">
-                      Serviços
-                    </h4>
+                    <h4 className="text-xl font-bold text-green-800">Serviços</h4>
                     <p className="text-green-700">Gerir serviços e alocações</p>
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
                   <button className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition">
                     <h4 className="font-bold text-gray-800">Catálogos</h4>
-                    <p className="text-sm text-gray-600">
-                      Serviços, tarefas, equipamentos...
-                    </p>
+                    <p className="text-sm text-gray-600">Serviços, tarefas, equipamentos...</p>
                   </button>
                   <button className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition">
                     <h4 className="font-bold text-gray-800">Funcionários</h4>
-                    <p className="text-sm text-gray-600">
-                      Gestão de colaboradores
-                    </p>
+                    <p className="text-sm text-gray-600">Gestão de colaboradores</p>
                   </button>
                   <button className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition">
                     <h4 className="font-bold text-gray-800">Relatórios</h4>
-                    <p className="text-sm text-gray-600">
-                      Análises e estatísticas
-                    </p>
+                    <p className="text-sm text-gray-600">Análises e estatísticas</p>
                   </button>
                 </div>
 
@@ -169,16 +163,10 @@ function AdminDashboard() {
                   ) : (
                     <ul className="space-y-2">
                       {anomalias.map((anom) => (
-                        <li
-                          key={anom.id}
-                          className="bg-red-50 p-3 rounded-lg text-sm"
-                        >
-                          <span className="font-medium">
-                            Serviço #{anom.servico_id}
-                          </span>{" "}
-                          – {anom.justificacao}
+                        <li key={anom.id} className="bg-red-50 p-3 rounded-lg text-sm">
+                          <span className="font-medium">Serviço #{anom.servico_id}</span> – {anom.justificacao}
                           <span className="block text-xs text-gray-500 mt-1">
-                            {new Date(anom.data_hora).toLocaleString("pt-PT")}
+                            {new Date(anom.data_hora).toLocaleString('pt-PT')}
                           </span>
                         </li>
                       ))}
@@ -192,8 +180,7 @@ function AdminDashboard() {
           {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
             Protótipo académico desenvolvido no âmbito do projeto final de curso
-            de Licenciatura em Engenharia Informática para a Universidade
-            Aberta.
+            de Licenciatura em Engenharia Informática para a Universidade Aberta.
           </div>
         </div>
       </div>

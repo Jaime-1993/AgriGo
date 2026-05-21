@@ -8,7 +8,8 @@ function AdminPedidos() {
   const navigate = useNavigate();
   const [indicadores, setIndicadores] = useState({
     pedidosPendentes: 0,
-    orcamentosAguardam: 0
+    orcamentosAguardam: 0,
+    orcamentosRejeitados: 0,
   });
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
@@ -19,7 +20,8 @@ function AdminPedidos() {
         const res = await api.get('/api/admin/indicadores');
         setIndicadores({
           pedidosPendentes: res.data.pedidosPendentes,
-          orcamentosAguardam: res.data.orcamentosAguardam
+          orcamentosAguardam: res.data.orcamentosAguardam,
+          orcamentosRejeitados: res.data.orcamentosRejeitados || 0, // fallback
         });
       } catch (err) {
         console.error(err);
@@ -46,9 +48,7 @@ function AdminPedidos() {
               <img src={logo} alt="AgriGo" className="h-8 w-auto" />
               <span className="text-2xl font-bold text-green-800">AgriGo</span>
             </div>
-            <h2 className="text-2xl font-bold text-green-800 mt-2 sm:mt-0">
-              Gestão de Pedidos
-            </h2>
+            <h2 className="text-2xl font-bold text-green-800 mt-2 sm:mt-0">Gestão de Pedidos</h2>
           </div>
 
           <div className="p-6 space-y-6">
@@ -67,8 +67,8 @@ function AdminPedidos() {
               <p className="text-center text-gray-500">A carregar...</p>
             ) : (
               <>
-                {/* Cartões de resumo (estilo mantido) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Três cartões lado a lado (desktop) */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="bg-blue-50 p-4 rounded-xl shadow text-center">
                     <div className="text-3xl font-bold text-blue-800">{indicadores.pedidosPendentes}</div>
                     <div className="text-sm text-blue-600">Pedidos pendentes de orçamento</div>
@@ -77,9 +77,13 @@ function AdminPedidos() {
                     <div className="text-3xl font-bold text-yellow-800">{indicadores.orcamentosAguardam}</div>
                     <div className="text-sm text-yellow-600">Orçamentos a aguardar aprovação</div>
                   </div>
+                  <div className="bg-red-50 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-red-800">{indicadores.orcamentosRejeitados}</div>
+                    <div className="text-sm text-red-600">Orçamentos rejeitados</div>
+                  </div>
                 </div>
 
-                {/* Botões de navegação (estilo semelhante ao botão Pedidos do dashboard) */}
+                {/* Três botões lado a lado (desktop) */}
                 <div className="flex flex-col sm:flex-row gap-4 mt-4">
                   <button
                     onClick={() => navigate('/administrador/pedidos/pendentes')}
@@ -94,6 +98,13 @@ function AdminPedidos() {
                   >
                     <h4 className="text-xl font-bold text-green-800">Orçamentos pendentes</h4>
                     <p className="text-green-700">Acompanhar aprovação</p>
+                  </button>
+                  <button
+                    onClick={() => navigate('/administrador/pedidos/rejeitados')}
+                    className="flex-1 bg-red-100 hover:bg-red-200 p-6 rounded-xl shadow text-center transition"
+                  >
+                    <h4 className="text-xl font-bold text-red-800">Orçamentos rejeitados</h4>
+                    <p className="text-red-700">Revisitar propostas</p>
                   </button>
                 </div>
               </>

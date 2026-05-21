@@ -59,9 +59,29 @@ router.get("/indicadores", async (req, res) => {
     );
     const servicosEmExecucao = parseInt(emExecucaoRes.rows[0].count, 10);
 
+    // 5. Orçamentos rejeitados (pedido orçamentado, última versão rejeitada, sem nova versão enviada/aprovada)
+    const rejeitadosRes = await db.query(
+      `SELECT COUNT(DISTINCT p.id)
+   FROM pedido p
+   JOIN orcamento o ON p.id = o.pedido_id
+   JOIN versao_orcamento vo ON o.id = vo.orcamento_id
+   JOIN orcamento_estado oe ON vo.id = oe.versao_id
+   WHERE p.estado = 'orçamentado'
+     AND oe.estado = 'rejeitado'
+     AND NOT EXISTS (
+       SELECT 1 FROM versao_orcamento vo2
+       JOIN orcamento_estado oe2 ON vo2.id = oe2.versao_id
+       WHERE vo2.orcamento_id = o.id
+         AND vo2.versao > vo.versao
+         AND oe2.estado IN ('enviado', 'aprovado')
+     )`,
+    );
+    const orcamentosRejeitados = parseInt(rejeitadosRes.rows[0].count, 10);
+
     res.json({
       pedidosPendentes,
       orcamentosAguardam,
+      orcamentosRejeitados,
       servicosPorAgendar,
       servicosEmExecucao,
     });
