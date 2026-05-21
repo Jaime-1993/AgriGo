@@ -182,12 +182,92 @@ router.get('/admin/orcamentos-pendentes', authenticateToken, async (req, res) =>
   }
 });
 
+// GET /api/pedidos/admin/orcamentos-rejeitados - pedidos com orçamento rejeitado (e sem versão posterior enviada/aprovada)
+router.get('/admin/orcamentos-rejeitados', authenticateToken, async (req, res) => {
+  if (req.user.perfil !== 'administrador') {
+    return res.status(403).json({ erro: 'Apenas administradores' });
+  }
+
+  try {
+    const result = await db.query(
+      `SELECT p.id, p.cliente_id, p.observacoes, p.data_preferencial, p.localizacao, p.estado, p.data_criacao,
+              c.nome as cliente_nome
+       FROM pedido p
+       JOIN cliente c ON p.cliente_id = c.id
+       WHERE p.estado = 'orçamentado'
+         AND EXISTS (
+           SELECT 1 FROM orcamento o
+           JOIN versao_orcamento vo ON o.id = vo.orcamento_id
+           JOIN orcamento_estado oe ON vo.id = oe.versao_id
+           WHERE o.pedido_id = p.id
+             AND oe.estado = 'rejeitado'
+             AND NOT EXISTS (
+               SELECT 1 FROM versao_orcamento vo2
+               JOIN orcamento_estado oe2 ON vo2.id = oe2.versao_id
+               WHERE vo2.orcamento_id = o.id
+                 AND vo2.versao > vo.versao
+                 AND oe2.estado IN ('enviado', 'aprovado')
+             )
+         )
+       ORDER BY p.data_criacao DESC`
+    );
+    // Buscar serviços e orçamento rejeitado para cada pedido (igual ao pendentes)
+    for (let pedido of result.rows) {
+      // Serviços
+      const servicosRes = await db.query(
+        `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
+         FROM pedido_servico ps
+         JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
+         WHERE ps.pedido_id = $1`,
+        [pedido.id]
+      );
+      pedido.servicos = servicosRes.rows;
+
+      // Buscar a versão rejeitada (última rejeitada)
+      const orcamentoRes = await db.query(
+        `SELECT o.id as orcamento_id, vo.id as versao_id, vo.versao, o.duracao_estimada_horas, oe.estado
+         FROM orcamento o
+         JOIN versao_orcamento vo ON o.id = vo.orcamento_id
+         JOIN orcamento_estado oe ON vo.id = oe.versao_id
+         WHERE o.pedido_id = $1 AND oe.estado = 'rejeitado'
+         ORDER BY oe.data_hora DESC LIMIT 1`,
+        [pedido.id]
+      );
+      if (orcamentoRes.rows.length > 0) {
+        const orcamento = orcamentoRes.rows[0];
+        const itensRes = await db.query(
+          `SELECT os.servico_parametrizado_id, os.quantidade, os.preco_unitario, sp.nome
+           FROM orcamento_servico os
+           JOIN servico_parametrizado sp ON os.servico_parametrizado_id = sp.id
+           WHERE os.versao_id = $1`,
+          [orcamento.versao_id]
+        );
+        orcamento.itens = itensRes.rows;
+        pedido.orcamento = orcamento;
+      } else {
+        pedido.orcamento = null;
+      }
+    }
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao listar orçamentos rejeitados' });
+  }
+});
+
 // GET /api/pedidos - listar pedidos do cliente
-router.get("/", async (req, res) => {
+router.get("/", authenticateToken, async (req, res) => {
   const cliente_id = req.user.id;
   try {
     const result = await db.query(
       `SELECT p.id, p.observacoes, p.data_preferencial, p.localizacao, p.estado, p.data_criacao,
+              (SELECT oe.estado
+               FROM orcamento o
+               JOIN versao_orcamento vo ON o.id = vo.orcamento_id
+               JOIN orcamento_estado oe ON vo.id = oe.versao_id
+               WHERE o.pedido_id = p.id
+               ORDER BY oe.data_hora DESC
+               LIMIT 1) as orcamento_estado,
               json_agg(json_build_object('servico_id', ps.servico_parametrizado_id, 'quantidade', ps.quantidade, 'nome', sp.nome)) AS servicos
        FROM pedido p
        LEFT JOIN pedido_servico ps ON p.id = ps.pedido_id
@@ -195,7 +275,7 @@ router.get("/", async (req, res) => {
        WHERE p.cliente_id = $1
        GROUP BY p.id
        ORDER BY p.data_criacao DESC`,
-      [cliente_id],
+      [cliente_id]
     );
     res.json(result.rows);
   } catch (err) {

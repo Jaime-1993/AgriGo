@@ -374,6 +374,17 @@ function ConsultarPedidos() {
                   const orcamento = extra.orcamento;
                   const servico = extra.servico;
                   const loadingDet = carregandoDetalhe[pedido.id];
+
+                  // Determinar se deve mostrar "rejeitado" ou "aprovado" em vez de "orçamentado"
+                  let estadoExibicao = pedido.estado;
+                  if (pedido.estado === "orçamentado") {
+                    if (pedido.orcamento_estado === "rejeitado") {
+                      estadoExibicao = "rejeitado";
+                    } else if (pedido.orcamento_estado === "aprovado") {
+                      estadoExibicao = "aprovado";
+                    }
+                  }
+
                   return (
                     <div
                       key={pedido.id}
@@ -388,9 +399,9 @@ function ConsultarPedidos() {
                             Pedido #{pedido.id}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-xs font-medium ${getEstadoClass(pedido.estado)}`}
+                            className={`px-2 py-0.5 rounded-full text-xs font-medium ${getEstadoClass(estadoExibicao)}`}
                           >
-                            {pedido.estado}
+                            {estadoExibicao}
                           </span>
                         </div>
                         <div className="text-sm text-gray-500">
@@ -820,6 +831,8 @@ function getEstadoClass(estado) {
     agendado: "bg-purple-100 text-purple-800",
     "em execução": "bg-orange-100 text-orange-800",
     concluído: "bg-green-100 text-green-800",
+    rejeitado: "bg-red-100 text-red-800",
+    aprovado: "bg-green-100 text-green-800",
   };
   return classes[estado] || "bg-gray-100 text-gray-800";
 }
