@@ -13,6 +13,7 @@ function AdminDashboard() {
     orcamentosAguardam: 0,
     orcamentosRejeitados: 0,
     servicosPorAgendar: 0,
+    servicosAgendados: 0,
     servicosEmExecucao: 0,
   });
   const [anomalias, setAnomalias] = useState([]);
@@ -88,7 +89,7 @@ function AdminDashboard() {
             ) : (
               <>
                 {/* Cartões de indicadores (agora com cinco itens) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
                   <div className="bg-blue-50 p-4 rounded-xl shadow text-center">
                     <div className="text-3xl font-bold text-blue-800">
                       {indicadores.pedidosPendentes}
@@ -119,6 +120,14 @@ function AdminDashboard() {
                     </div>
                     <div className="text-sm text-purple-600">
                       Serviços por agendar
+                    </div>
+                  </div>
+                  <div className="bg-indigo-50 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-indigo-800">
+                      {indicadores.servicosAgendados}
+                    </div>
+                    <div className="text-sm text-indigo-600">
+                      Serviços agendados
                     </div>
                   </div>
                   <div className="bg-orange-50 p-4 rounded-xl shadow text-center">

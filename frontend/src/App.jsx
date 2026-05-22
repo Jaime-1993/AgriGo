@@ -23,6 +23,7 @@ import AdminPedidosPendentes from "./pages/admin/AdminPedidosPendentes";
 import AdminPedidosAguardamAprovacao from "./pages/admin/AdminPedidosAguardamAprovacao";
 import AdminPedidosRejeitados from "./pages/admin/AdminPedidosRejeitados";
 import AdminServicos from "./pages/admin/AdminServicos";
+import AdminAgendarServico from "./pages/admin/AdminAgendarServico";
 
 // (Outras páginas serão importadas mais tarde)
 // import Registo from './pages/Registo';
@@ -140,6 +141,17 @@ function App() {
             loginPath="/login-staff"
           >
             <AdminServicos />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/administrador/servicos/agendar"
+        element={
+          <PrivateRoute
+            allowedProfiles={["administrador"]}
+            loginPath="/login-staff"
+          >
+            <AdminAgendarServico />
           </PrivateRoute>
         }
       />

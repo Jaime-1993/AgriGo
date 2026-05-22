@@ -78,11 +78,18 @@ router.get("/indicadores", async (req, res) => {
     );
     const orcamentosRejeitados = parseInt(rejeitadosRes.rows[0].count, 10);
 
+    // 6. Serviços agendados (estado = 'agendado')
+    const agendadosRes = await db.query(
+      "SELECT COUNT(*) FROM servico WHERE estado = 'agendado'",
+    );
+    const servicosAgendados = parseInt(agendadosRes.rows[0].count, 10);
+
     res.json({
       pedidosPendentes,
       orcamentosAguardam,
       orcamentosRejeitados,
       servicosPorAgendar,
+      servicosAgendados,
       servicosEmExecucao,
     });
   } catch (err) {

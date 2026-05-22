@@ -296,6 +296,47 @@ router.get("/", authenticateToken, async (req, res) => {
   }
 });
 
+// GET /api/pedidos/admin/para-agendar - pedidos aprovados sem serviço
+router.get('/admin/para-agendar', authenticateToken, async (req, res) => {
+  if (req.user.perfil !== 'administrador') {
+    return res.status(403).json({ erro: 'Apenas administradores' });
+  }
+
+  try {
+    const result = await db.query(
+      `SELECT p.id, p.cliente_id, p.observacoes, p.data_preferencial, p.localizacao, p.estado, p.data_criacao,
+              c.nome as cliente_nome, c.email as cliente_email, c.telefone as cliente_telefone
+       FROM pedido p
+       JOIN cliente c ON p.cliente_id = c.id
+       WHERE p.estado = 'orçamentado'
+         AND EXISTS (
+           SELECT 1 FROM orcamento o
+           JOIN versao_orcamento vo ON o.id = vo.orcamento_id
+           JOIN orcamento_estado oe ON vo.id = oe.versao_id
+           WHERE o.pedido_id = p.id
+             AND oe.estado = 'aprovado'
+         )
+         AND NOT EXISTS (SELECT 1 FROM servico s WHERE s.pedido_id = p.id)
+       ORDER BY p.data_criacao DESC`
+    );
+    // Buscar serviços de cada pedido (para mostrar no frontend)
+    for (let pedido of result.rows) {
+      const servicosRes = await db.query(
+        `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
+         FROM pedido_servico ps
+         JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
+         WHERE ps.pedido_id = $1`,
+        [pedido.id]
+      );
+      pedido.servicos = servicosRes.rows;
+    }
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao listar pedidos para agendar' });
+  }
+});
+
 // GET /api/pedidos/:id - obter detalhe de um pedido específico
 router.get("/:id", async (req, res) => {
   const cliente_id = req.user.id;
