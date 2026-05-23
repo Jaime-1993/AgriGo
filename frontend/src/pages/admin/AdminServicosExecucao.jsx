@@ -386,6 +386,55 @@ function AdminServicosExecucao() {
                                         </div>
                                       </div>
                                     )}
+
+                                  {/* Anomalias */}
+                                  {detalhe.anomalias &&
+                                    detalhe.anomalias.length > 0 && (
+                                      <div>
+                                        <h4 className="font-semibold text-gray-800 mb-2 flex items-center gap-2">
+                                          <span>⚠️ Anomalias</span>
+                                        </h4>
+                                        <div className="space-y-2">
+                                          {detalhe.anomalias.map((anomalia) => (
+                                            <div
+                                              key={anomalia.id}
+                                              className="border border-red-200 rounded-lg p-3 bg-red-50"
+                                            >
+                                              <p className="text-sm font-medium text-red-800">
+                                                {anomalia.justificacao}
+                                              </p>
+                                              <div className="flex justify-between items-center mt-2">
+                                                <p className="text-xs text-gray-500">
+                                                  {new Date(
+                                                    anomalia.data_hora,
+                                                  ).toLocaleString("pt-PT")}
+                                                  {anomalia.funcionario_nome &&
+                                                    ` - ${anomalia.funcionario_nome}`}
+                                                </p>
+                                                {anomalia.foto_url && (
+                                                  <button
+                                                    onClick={() =>
+                                                      abrirModalFotos(
+                                                        "Foto da anomalia",
+                                                        [
+                                                          {
+                                                            url: anomalia.foto_url,
+                                                            tipo: "Anomalia",
+                                                          },
+                                                        ],
+                                                      )
+                                                    }
+                                                    className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                  >
+                                                    Ver foto
+                                                  </button>
+                                                )}
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    )}
                                 </div>
                               );
                             })()

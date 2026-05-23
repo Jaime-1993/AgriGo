@@ -651,12 +651,23 @@ router.get("/:id", authenticateToken, async (req, res) => {
       [servicoId],
     );
 
+    // Anomalias do serviço (NOVO)
+    const anomalias = await db.query(
+      `SELECT a.id, a.justificacao, a.data_hora, a.foto_url, f.nome as funcionario_nome
+       FROM anomalia a
+       JOIN funcionario f ON a.funcionario_id = f.id
+       WHERE a.servico_id = $1
+       ORDER BY a.data_hora DESC`,
+      [servicoId],
+    );
+
     res.json({
       servico,
       tarefas: tarefas.rows,
       funcionarios: funcionarios.rows,
       equipamentos: equipamentos.rows,
       consumiveis: consumiveis.rows,
+      anomalias: anomalias.rows,  // NOVO
     });
   } catch (err) {
     console.error(err);
