@@ -601,10 +601,15 @@ router.get("/:id", authenticateToken, async (req, res) => {
   const servicoId = parseInt(req.params.id);
   if (isNaN(servicoId)) return res.status(400).json({ erro: "ID inválido" });
   try {
-    // Serviço base
-    const servicoRes = await db.query("SELECT * FROM servico WHERE id = $1", [
-      servicoId,
-    ]);
+    // Serviço base com cliente
+    const servicoRes = await db.query(
+      `SELECT s.*, c.nome as cliente_nome, c.email as cliente_email, c.telefone as cliente_telefone
+       FROM servico s
+       JOIN pedido p ON s.pedido_id = p.id
+       JOIN cliente c ON p.cliente_id = c.id
+       WHERE s.id = $1`,
+      [servicoId],
+    );
     if (servicoRes.rows.length === 0) {
       return res.status(404).json({ erro: "Serviço não encontrado" });
     }
@@ -621,7 +626,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
 
     // Funcionários alocados
     const funcionarios = await db.query(
-      `SELECT sf.*, f.nome
+      `SELECT sf.*, f.nome as funcionario_nome
        FROM servico_funcionario sf
        JOIN funcionario f ON sf.funcionario_id = f.id
        WHERE sf.servico_id = $1`,

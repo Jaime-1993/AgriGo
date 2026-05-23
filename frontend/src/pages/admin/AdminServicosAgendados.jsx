@@ -10,13 +10,16 @@ function AdminServicosAgendados() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [expandedId, setExpandedId] = useState(null);
+  const [detalhes, setDetalhes] = useState({});
+  const [carregandoDetalhe, setCarregandoDetalhe] = useState({});
 
   useEffect(() => {
     const fetchServicos = async () => {
       try {
         const res = await api.get("/api/servicos?estado=agendado");
-        const servicosOrdenados = res.data.sort((a, b) => 
-          new Date(a.data_inicio_prevista) - new Date(b.data_inicio_prevista)
+        const servicosOrdenados = res.data.sort(
+          (a, b) =>
+            new Date(a.data_inicio_prevista) - new Date(b.data_inicio_prevista),
         );
         setServicos(servicosOrdenados);
       } catch (err) {
@@ -28,6 +31,20 @@ function AdminServicosAgendados() {
     };
     fetchServicos();
   }, []);
+
+  const buscarDetalhes = async (servicoId) => {
+    if (detalhes[servicoId]) return;
+
+    setCarregandoDetalhe((prev) => ({ ...prev, [servicoId]: true }));
+    try {
+      const res = await api.get(`/api/servicos/${servicoId}`);
+      setDetalhes((prev) => ({ ...prev, [servicoId]: res.data }));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setCarregandoDetalhe((prev) => ({ ...prev, [servicoId]: false }));
+    }
+  };
 
   return (
     <div
@@ -67,7 +84,9 @@ function AdminServicosAgendados() {
               </div>
             )}
             {carregando ? (
-              <p className="text-center text-gray-500">A carregar serviços...</p>
+              <p className="text-center text-gray-500">
+                A carregar serviços...
+              </p>
             ) : servicos.length === 0 ? (
               <p className="text-center text-gray-500">
                 Nenhum serviço agendado.
@@ -83,24 +102,172 @@ function AdminServicosAgendados() {
                     >
                       <div
                         className={`flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
-                        onClick={() => setExpandedId(isExpanded ? null : servico.id)}
+                        onClick={() => {
+                          if (!isExpanded) {
+                            buscarDetalhes(servico.id);
+                          }
+                          setExpandedId(isExpanded ? null : servico.id);
+                        }}
                       >
                         <span className="font-semibold text-gray-800">
                           Serviço #{servico.id}
                         </span>
                         <span className="text-sm text-gray-500">
-                          {new Date(servico.data_inicio_prevista).toLocaleDateString("pt-PT")}
+                          {new Date(
+                            servico.data_inicio_prevista,
+                          ).toLocaleDateString("pt-PT")}
                         </span>
                       </div>
 
                       {isExpanded && (
                         <div className="border-t border-gray-200 p-4 bg-gray-50">
-                          <p className="text-gray-700 mb-2">
-                            <span className="font-semibold">Cliente:</span> {servico.cliente_nome || "A carregar..."}
-                          </p>
-                          <p className="text-gray-500 text-sm">
-                            Detalhes do serviço (Fase 3)
-                          </p>
+                          {carregandoDetalhe[servico.id] ? (
+                            <p className="text-gray-500 text-sm">
+                              A carregar detalhes...
+                            </p>
+                          ) : (
+                            (() => {
+                              const detalhe = detalhes[servico.id];
+                              if (!detalhe)
+                                return (
+                                  <p className="text-gray-500 text-sm">
+                                    Erro ao carregar detalhes
+                                  </p>
+                                );
+
+                              const servicoData = detalhe.servico;
+                              const tarefas = detalhe.tarefas || [];
+                              const funcionarios = detalhe.funcionarios || [];
+                              const equipamentos = detalhe.equipamentos || [];
+                              const consumiveis = detalhe.consumiveis || [];
+
+                              return (
+                                <div className="space-y-4">
+                                  {/* Cliente */}
+                                  <div>
+                                    <h4 className="font-semibold text-gray-800">
+                                      Cliente
+                                    </h4>
+                                    <p>{servicoData.cliente_nome || "—"}</p>
+                                    <p className="text-sm text-gray-600">
+                                      Email: {servicoData.cliente_email || "—"}
+                                    </p>
+                                    <p className="text-sm text-gray-600">
+                                      Telefone:{" "}
+                                      {servicoData.cliente_telefone || "—"}
+                                    </p>
+                                  </div>
+
+                                  {/* Datas */}
+                                  <div>
+                                    <h4 className="font-semibold text-gray-800">
+                                      Datas
+                                    </h4>
+                                    <p className="text-sm">
+                                      Prevista:{" "}
+                                      {servicoData.data_inicio_prevista
+                                        ? new Date(
+                                            servicoData.data_inicio_prevista,
+                                          ).toLocaleDateString("pt-PT")
+                                        : "—"}{" "}
+                                      -{" "}
+                                      {servicoData.data_fim_prevista
+                                        ? new Date(
+                                            servicoData.data_fim_prevista,
+                                          ).toLocaleDateString("pt-PT")
+                                        : "—"}
+                                    </p>
+                                    {servicoData.data_inicio_real && (
+                                      <p className="text-sm">
+                                        Real:{" "}
+                                        {new Date(
+                                          servicoData.data_inicio_real,
+                                        ).toLocaleDateString("pt-PT")}{" "}
+                                        -{" "}
+                                        {new Date(
+                                          servicoData.data_fim_real,
+                                        ).toLocaleDateString("pt-PT")}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  {/* Funcionários alocados */}
+                                  {funcionarios.length > 0 && (
+                                    <div>
+                                      <h4 className="font-semibold text-gray-800 mb-2">
+                                        Funcionários alocados
+                                      </h4>
+                                      <div className="space-y-1">
+                                        {funcionarios.map((f) => (
+                                          <p key={f.funcionario_id} className="text-sm">{f.funcionario_nome || f.nome}</p>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {/* Equipamentos alocados */}
+                                  {equipamentos.length > 0 && (
+                                    <div>
+                                      <h4 className="font-semibold text-gray-800 mb-2">
+                                        Equipamentos alocados
+                                      </h4>
+                                      <div className="space-y-1">
+                                        {equipamentos.map((e) => (
+                                          <p key={e.id} className="text-sm">
+                                            {e.equipamento_nome} -{" "}
+                                            {e.horas_utilizadas} horas
+                                          </p>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {/* Consumíveis alocados */}
+                                  {consumiveis.length > 0 && (
+                                    <div>
+                                      <h4 className="font-semibold text-gray-800 mb-2">
+                                        Consumíveis alocados
+                                      </h4>
+                                      <div className="space-y-1">
+                                        {consumiveis.map((c) => (
+                                          <p key={c.id} className="text-sm">
+                                            {c.consumivel_nome}:{" "}
+                                            {c.quantidade_usada}{" "}
+                                            {c.unidade || "unidades"}
+                                          </p>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {/* Tarefas */}
+                                  {tarefas.length > 0 && (
+                                    <div>
+                                      <h4 className="font-semibold text-gray-800 mb-2">
+                                        Tarefas
+                                      </h4>
+                                      <div className="space-y-2">
+                                        {tarefas.map((tarefa) => (
+                                          <div
+                                            key={tarefa.id}
+                                            className="border rounded-lg p-3 bg-white"
+                                          >
+                                            <p className="font-medium">
+                                              {tarefa.descricao}
+                                            </p>
+                                            <p className="text-sm text-gray-600">
+                                              Duração prevista:{" "}
+                                              {tarefa.horas_previstas} horas
+                                            </p>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()
+                          )}
                         </div>
                       )}
                     </div>
