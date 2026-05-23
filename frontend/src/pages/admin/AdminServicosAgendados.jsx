@@ -9,12 +9,16 @@ function AdminServicosAgendados() {
   const [servicos, setServicos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
+  const [expandedId, setExpandedId] = useState(null);
 
   useEffect(() => {
     const fetchServicos = async () => {
       try {
         const res = await api.get("/api/servicos?estado=agendado");
-        setServicos(res.data);
+        const servicosOrdenados = res.data.sort((a, b) => 
+          new Date(a.data_inicio_prevista) - new Date(b.data_inicio_prevista)
+        );
+        setServicos(servicosOrdenados);
       } catch (err) {
         console.error(err);
         setErro("Erro ao carregar serviços agendados");
@@ -37,7 +41,6 @@ function AdminServicosAgendados() {
 
       <div className="relative z-10 min-h-screen flex items-center justify-center p-4 md:p-8">
         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl mx-auto overflow-hidden">
-          {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-center px-6 py-4 border-b border-gray-200">
             <div className="flex items-center gap-2">
               <img src={logo} alt="AgriGo" className="h-8 w-auto" />
@@ -48,7 +51,6 @@ function AdminServicosAgendados() {
             </h2>
           </div>
 
-          {/* Botão Voltar */}
           <div className="px-6 pt-4">
             <button
               onClick={() => navigate("/administrador/servicos")}
@@ -58,7 +60,6 @@ function AdminServicosAgendados() {
             </button>
           </div>
 
-          {/* Conteúdo principal */}
           <div className="p-6">
             {erro && (
               <div className="bg-red-100 text-red-700 p-3 rounded mb-4">
@@ -66,22 +67,49 @@ function AdminServicosAgendados() {
               </div>
             )}
             {carregando ? (
-              <p className="text-center text-gray-500">
-                A carregar serviços...
-              </p>
+              <p className="text-center text-gray-500">A carregar serviços...</p>
             ) : servicos.length === 0 ? (
               <p className="text-center text-gray-500">
                 Nenhum serviço agendado.
               </p>
             ) : (
-              <div>
-                {/* Lista de serviços - vai ser implementada depois */}
-                <p className="text-gray-500">Lista de serviços (em breve)</p>
+              <div className="space-y-2">
+                {servicos.map((servico) => {
+                  const isExpanded = expandedId === servico.id;
+                  return (
+                    <div
+                      key={servico.id}
+                      className="border border-gray-200 rounded-lg overflow-hidden"
+                    >
+                      <div
+                        className={`flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
+                        onClick={() => setExpandedId(isExpanded ? null : servico.id)}
+                      >
+                        <span className="font-semibold text-gray-800">
+                          Serviço #{servico.id}
+                        </span>
+                        <span className="text-sm text-gray-500">
+                          {new Date(servico.data_inicio_prevista).toLocaleDateString("pt-PT")}
+                        </span>
+                      </div>
+
+                      {isExpanded && (
+                        <div className="border-t border-gray-200 p-4 bg-gray-50">
+                          <p className="text-gray-700 mb-2">
+                            <span className="font-semibold">Cliente:</span> {servico.cliente_nome || "A carregar..."}
+                          </p>
+                          <p className="text-gray-500 text-sm">
+                            Detalhes do serviço (Fase 3)
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
 
-          {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
             Protótipo académico desenvolvido no âmbito do projeto final de
             curso...
