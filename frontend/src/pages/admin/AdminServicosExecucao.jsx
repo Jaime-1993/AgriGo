@@ -12,6 +12,7 @@ function AdminServicosExecucao() {
   const [expandedId, setExpandedId] = useState(null);
   const [detalhes, setDetalhes] = useState({});
   const [carregandoDetalhe, setCarregandoDetalhe] = useState({});
+  const [registosTarefa, setRegistosTarefa] = useState({});
 
   useEffect(() => {
     const fetchServicos = async () => {
@@ -32,17 +33,38 @@ function AdminServicosExecucao() {
   }, []);
 
   const buscarDetalhes = async (servicoId) => {
-    if (detalhes[servicoId]) return; // já carregou
-
+    if (detalhes[servicoId]) return;
     setCarregandoDetalhe((prev) => ({ ...prev, [servicoId]: true }));
     try {
       const res = await api.get(`/api/servicos/${servicoId}`);
       setDetalhes((prev) => ({ ...prev, [servicoId]: res.data }));
+
+      // Buscar registos de tarefa (execução) para este serviço
+      const registosRes = await api.get(
+        `/api/servicos/${servicoId}/registos-tarefa`,
+      );
+      setRegistosTarefa((prev) => ({ ...prev, [servicoId]: registosRes.data }));
     } catch (err) {
       console.error(err);
     } finally {
       setCarregandoDetalhe((prev) => ({ ...prev, [servicoId]: false }));
     }
+  };
+
+  const getTarefaStatus = (tarefa, registosTarefa) => {
+    const registo = registosTarefa?.find(
+      (r) => r.tarefa_servico_id === tarefa.id,
+    );
+    if (!registo)
+      return { texto: "Não iniciada", cor: "bg-gray-100 text-gray-600" };
+    if (
+      registo.hora_inicio &&
+      registo.hora_fim &&
+      registo.hora_inicio !== registo.hora_fim
+    ) {
+      return { texto: "Concluída", cor: "bg-green-100 text-green-700" };
+    }
+    return { texto: "Em execução", cor: "bg-blue-100 text-blue-700" };
   };
 
   return (
@@ -203,12 +225,120 @@ function AdminServicosExecucao() {
                                             key={f.funcionario_id}
                                             className="text-sm"
                                           >
-                                            {f.nome || f.funcionario_nome || "—"}
+                                            {f.nome ||
+                                              f.funcionario_nome ||
+                                              "—"}
                                           </p>
                                         ))}
                                       </div>
                                     </div>
                                   )}
+
+                                  {/* Tarefas */}
+                                  {detalhe.tarefas &&
+                                    detalhe.tarefas.length > 0 && (
+                                      <div>
+                                        <h4 className="font-semibold text-gray-800 mb-2">
+                                          Tarefas
+                                        </h4>
+                                        <div className="space-y-3">
+                                          {detalhe.tarefas.map((tarefa) => {
+                                            const status = getTarefaStatus(
+                                              tarefa,
+                                              registosTarefa[servico.id],
+                                            );
+                                            const registo = registosTarefa[
+                                              servico.id
+                                            ]?.find(
+                                              (r) =>
+                                                r.tarefa_servico_id ===
+                                                tarefa.id,
+                                            );
+
+                                            return (
+                                              <div
+                                                key={tarefa.id}
+                                                className="border rounded-lg p-3 bg-white"
+                                              >
+                                                <div className="flex justify-between items-start">
+                                                  <div>
+                                                    <p className="font-medium">
+                                                      {tarefa.descricao}
+                                                    </p>
+                                                    <p className="text-xs text-gray-500 mt-0.5">
+                                                      {tarefa.nome ||
+                                                        tarefa.tarefa_nome}
+                                                    </p>
+                                                  </div>
+                                                  <span
+                                                    className={`text-xs px-2 py-0.5 rounded-full ${status.cor}`}
+                                                  >
+                                                    {status.texto}
+                                                  </span>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm mt-2">
+                                                  <p>
+                                                    <span className="text-gray-500">
+                                                      Duração prevista:
+                                                    </span>{" "}
+                                                    {tarefa.horas_previstas} h
+                                                  </p>
+                                                  {tarefa.horas_efectivas && (
+                                                    <p>
+                                                      <span className="text-gray-500">
+                                                        Duração efectiva:
+                                                      </span>{" "}
+                                                      {tarefa.horas_efectivas} h
+                                                    </p>
+                                                  )}
+                                                  {registo && (
+                                                    <>
+                                                      <p>
+                                                        <span className="text-gray-500">
+                                                          Início:
+                                                        </span>{" "}
+                                                        {registo.hora_inicio?.slice(
+                                                          0,
+                                                          5,
+                                                        )}
+                                                      </p>
+                                                      {registo.hora_fim &&
+                                                        registo.hora_inicio !==
+                                                          registo.hora_fim && (
+                                                          <p>
+                                                            <span className="text-gray-500">
+                                                              Fim:
+                                                            </span>{" "}
+                                                            {registo.hora_fim?.slice(
+                                                              0,
+                                                              5,
+                                                            )}
+                                                          </p>
+                                                        )}
+                                                    </>
+                                                  )}
+                                                </div>
+
+                                                {/* Botões de fotos (Fase 4) */}
+                                                {registo &&
+                                                  registo.foto_antes_url && (
+                                                    <button className="mt-2 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded">
+                                                      Ver foto de início
+                                                    </button>
+                                                  )}
+                                                {registo &&
+                                                  registo.foto_depois_url && (
+                                                    <button className="mt-2 ml-2 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded">
+                                                      Ver foto de fim
+                                                    </button>
+                                                  )}
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    )}
                                 </div>
                               );
                             })()

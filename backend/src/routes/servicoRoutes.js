@@ -837,4 +837,31 @@ router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
   }
 });
 
+// GET /api/servicos/:servicoId/registos-tarefa - obter registos de execução das tarefas
+router.get(
+  "/:servicoId/registos-tarefa",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "administrador") {
+      return res.status(403).json({ erro: "Apenas administradores" });
+    }
+    const servicoId = parseInt(req.params.servicoId);
+    if (isNaN(servicoId)) return res.status(400).json({ erro: "ID inválido" });
+
+    try {
+      const result = await db.query(
+        `SELECT rt.*, ts.servico_id
+       FROM registo_tarefa rt
+       JOIN tarefa_servico ts ON rt.tarefa_servico_id = ts.id
+       WHERE ts.servico_id = $1`,
+        [servicoId],
+      );
+      res.json(result.rows);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao buscar registos de tarefa" });
+    }
+  },
+);
+
 module.exports = router;
