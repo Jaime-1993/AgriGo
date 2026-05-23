@@ -115,7 +115,25 @@ function AdminServicos() {
                       Criar serviço a partir de pedido aprovado
                     </p>
                   </button>
-                  <button className="flex-1 bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition">
+
+                  <button
+                    onClick={() =>
+                      navigate("/administrador/servicos/agendados")
+                    }
+                    className="flex-1 bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition"
+                  >
+                    <h4 className="text-xl font-bold text-green-800">
+                      Serviços agendados
+                    </h4>
+                    <p className="text-green-700">
+                      Consultar serviços agendados
+                    </p>
+                  </button>
+
+                  <button
+                    onClick={() => navigate("/administrador/servicos/execucao")}
+                    className="flex-1 bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition"
+                  >
                     <h4 className="text-xl font-bold text-green-800">
                       Serviços em execução
                     </h4>
