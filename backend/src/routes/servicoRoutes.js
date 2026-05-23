@@ -1,7 +1,7 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const db = require('../config/db');
-const authenticateToken = require('../middlewares/authMiddleware');
+const db = require("../config/db");
+const authenticateToken = require("../middlewares/authMiddleware");
 
 // Helper: obter a última versão aprovada do orçamento de um pedido
 async function getOrcamentoAprovado(pedidoId) {
@@ -14,7 +14,7 @@ async function getOrcamentoAprovado(pedidoId) {
        AND oe.estado = 'aprovado'
      ORDER BY oe.data_hora DESC
      LIMIT 1`,
-    [pedidoId]
+    [pedidoId],
   );
   return result.rows[0];
 }
@@ -25,7 +25,7 @@ async function getItensOrcamento(versaoId) {
     `SELECT servico_parametrizado_id, quantidade
      FROM orcamento_servico
      WHERE versao_id = $1`,
-    [versaoId]
+    [versaoId],
   );
   return result.rows;
 }
@@ -37,44 +37,55 @@ async function getTarefasPorServicoParam(servicoParamId) {
      FROM servico_param_tarefa spt
      JOIN tarefa_parametrizada tp ON spt.tarefa_parametrizada_id = tp.id
      WHERE spt.servico_parametrizado_id = $1`,
-    [servicoParamId]
+    [servicoParamId],
   );
   return result.rows;
 }
 
 // 3.2.7.1. POST /api/servicos – criar serviço a partir de pedido aprovado
-router.post('/', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores podem criar serviços' });
+router.post("/", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res
+      .status(403)
+      .json({ erro: "Apenas administradores podem criar serviços" });
   }
 
   const { pedidoId, dataInicioPrevista, dataFimPrevista } = req.body;
   if (!pedidoId || !dataInicioPrevista || !dataFimPrevista) {
-    return res.status(400).json({ erro: 'pedidoId, dataInicioPrevista e dataFimPrevista são obrigatórios' });
+    return res.status(400).json({
+      erro: "pedidoId, dataInicioPrevista e dataFimPrevista são obrigatórios",
+    });
   }
 
   try {
     // Verificar se pedido existe e está orçamentado (orçamento aprovado)
-    const pedidoRes = await db.query('SELECT id, estado, cliente_id FROM pedido WHERE id = $1', [pedidoId]);
+    const pedidoRes = await db.query(
+      "SELECT id, estado, cliente_id FROM pedido WHERE id = $1",
+      [pedidoId],
+    );
     if (pedidoRes.rows.length === 0) {
-      return res.status(404).json({ erro: 'Pedido não encontrado' });
+      return res.status(404).json({ erro: "Pedido não encontrado" });
     }
     const pedido = pedidoRes.rows[0];
     // Permitir apenas pedidos que estejam 'orçamentado' (já com orçamento aprovado)
-    if (pedido.estado !== 'orçamentado') {
-      return res.status(400).json({ erro: 'Pedido não está com orçamento aprovado (estado orçamentado)' });
+    if (pedido.estado !== "orçamentado") {
+      return res.status(400).json({
+        erro: "Pedido não está com orçamento aprovado (estado orçamentado)",
+      });
     }
 
     // Obter orçamento aprovado
     const orcamento = await getOrcamentoAprovado(pedidoId);
     if (!orcamento) {
-      return res.status(404).json({ erro: 'Nenhum orçamento aprovado encontrado para este pedido' });
+      return res.status(404).json({
+        erro: "Nenhum orçamento aprovado encontrado para este pedido",
+      });
     }
 
     // Obter itens do orçamento (serviços parametrizados e quantidades)
     const itensOrcamento = await getItensOrcamento(orcamento.versao_id);
     if (itensOrcamento.length === 0) {
-      return res.status(400).json({ erro: 'Orçamento aprovado não tem itens' });
+      return res.status(400).json({ erro: "Orçamento aprovado não tem itens" });
     }
 
     // Inserir serviço
@@ -82,12 +93,15 @@ router.post('/', authenticateToken, async (req, res) => {
       `INSERT INTO servico (pedido_id, data_inicio_prevista, data_fim_prevista, estado)
        VALUES ($1, $2, $3, 'agendado')
        RETURNING *`,
-      [pedidoId, dataInicioPrevista, dataFimPrevista]
+      [pedidoId, dataInicioPrevista, dataFimPrevista],
     );
     const servico = servicoRes.rows[0];
 
     // Actualizar estado do pedido para 'agendado' (já que o serviço foi criado)
-    await db.query('UPDATE pedido SET estado = $1 WHERE id = $2', ['agendado', pedidoId]);
+    await db.query("UPDATE pedido SET estado = $1 WHERE id = $2", [
+      "agendado",
+      pedidoId,
+    ]);
 
     // Instanciar tarefas do serviço
     const tarefasCriadas = [];
@@ -96,13 +110,14 @@ router.post('/', authenticateToken, async (req, res) => {
       const quantidadeOrcamento = parseFloat(item.quantidade);
       const tarefasParam = await getTarefasPorServicoParam(servicoParamId);
       for (const tarefaParam of tarefasParam) {
-        const horasPrevistas = tarefaParam.quantidade_necessaria * quantidadeOrcamento;
+        const horasPrevistas =
+          tarefaParam.quantidade_necessaria * quantidadeOrcamento;
         const descricao = tarefaParam.descricao || tarefaParam.nome;
         const result = await db.query(
           `INSERT INTO tarefa_servico (servico_id, tarefa_parametrizada_id, descricao, horas_previstas)
            VALUES ($1, $2, $3, $4)
            RETURNING *`,
-          [servico.id, tarefaParam.id, descricao, horasPrevistas]
+          [servico.id, tarefaParam.id, descricao, horasPrevistas],
         );
         tarefasCriadas.push(result.rows[0]);
       }
@@ -111,219 +126,487 @@ router.post('/', authenticateToken, async (req, res) => {
     res.status(201).json({ servico, tarefas: tarefasCriadas });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao criar serviço' });
+    res.status(500).json({ erro: "Erro ao criar serviço" });
   }
 });
 
 // POST /api/servicos/com-tarefas - cria serviço e alocações numa só chamada
-router.post('/com-tarefas', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores' });
+router.post("/com-tarefas", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
   }
 
   const { pedidoId, dataInicioPrevista, dataFimPrevista, tarefas } = req.body;
 
-  if (!pedidoId || !dataInicioPrevista || !dataFimPrevista || !tarefas || !Array.isArray(tarefas) || tarefas.length === 0) {
-    return res.status(400).json({ erro: 'pedidoId, dataInicioPrevista, dataFimPrevista e tarefas (array) são obrigatórios' });
+  if (
+    !pedidoId ||
+    !dataInicioPrevista ||
+    !dataFimPrevista ||
+    !tarefas ||
+    !Array.isArray(tarefas) ||
+    tarefas.length === 0
+  ) {
+    return res.status(400).json({
+      erro: "pedidoId, dataInicioPrevista, dataFimPrevista e tarefas (array) são obrigatórios",
+    });
   }
 
   const client = await db.connect();
   try {
-    await client.query('BEGIN');
+    await client.query("BEGIN");
 
-    // 1. Verificar se pedido existe e está orçamentado (aprovado)
     const pedidoRes = await client.query(
-      'SELECT id, estado FROM pedido WHERE id = $1',
-      [pedidoId]
+      "SELECT id, estado FROM pedido WHERE id = $1",
+      [pedidoId],
     );
     if (pedidoRes.rows.length === 0) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({ erro: 'Pedido não encontrado' });
+      await client.query("ROLLBACK");
+      return res.status(404).json({ erro: "Pedido não encontrado" });
     }
     const pedido = pedidoRes.rows[0];
-    if (pedido.estado !== 'orçamentado') {
-      await client.query('ROLLBACK');
-      return res.status(400).json({ erro: 'Pedido não está com orçamento aprovado' });
+    if (pedido.estado !== "orçamentado") {
+      await client.query("ROLLBACK");
+      return res
+        .status(400)
+        .json({ erro: "Pedido não está com orçamento aprovado" });
     }
 
-    // 2. Criar serviço
+    const erros = [];
+
+    for (const tarefa of tarefas) {
+      if (tarefa.consumiveis && tarefa.consumiveis.length > 0) {
+        for (const cons of tarefa.consumiveis) {
+          const stockRes = await client.query(
+            "SELECT quantidade_stock, nome, unidade FROM consumivel WHERE id = $1",
+            [cons.consumivel_id],
+          );
+          if (stockRes.rows.length === 0) {
+            erros.push({
+              tarefa_id: tarefa.tarefa_parametrizada_id,
+              erro: `Consumível com ID ${cons.consumivel_id} não encontrado`,
+            });
+          } else {
+            const stockAtual = parseFloat(stockRes.rows[0].quantidade_stock);
+            const nomeConsumivel = stockRes.rows[0].nome;
+            const unidade = stockRes.rows[0].unidade;
+            if (cons.quantidade_usada > stockAtual) {
+              erros.push({
+                tarefa_id: tarefa.tarefa_parametrizada_id,
+                erro: `Stock insuficiente para "${nomeConsumivel}". Disponível: ${stockAtual} ${unidade}, Necessário: ${cons.quantidade_usada}`,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    for (const tarefa of tarefas) {
+      if (tarefa.equipamento_id) {
+        const equipRes = await client.query(
+          "SELECT estado, nome FROM equipamento WHERE id = $1",
+          [tarefa.equipamento_id],
+        );
+        if (equipRes.rows.length === 0) {
+          erros.push({
+            tarefa_id: tarefa.tarefa_parametrizada_id,
+            erro: `Equipamento com ID ${tarefa.equipamento_id} não encontrado`,
+          });
+        } else {
+          const estado = equipRes.rows[0].estado;
+          const nomeEquip = equipRes.rows[0].nome;
+          if (estado !== "operacional") {
+            erros.push({
+              tarefa_id: tarefa.tarefa_parametrizada_id,
+              erro: `Equipamento "${nomeEquip}" não está operacional (estado: ${estado})`,
+            });
+          }
+
+          // NOVO: Validar conflito de equipamento por dia
+          const conflitoEquipRes = await client.query(
+            `SELECT se.id, e.nome
+         FROM servico_equipamento se
+         JOIN equipamento e ON se.equipamento_id = e.id
+         WHERE se.equipamento_id = $1 
+           AND se.data_hora::DATE = $2`,
+            [tarefa.equipamento_id, tarefa.data],
+          );
+
+          if (conflitoEquipRes.rows.length > 0) {
+            erros.push({
+              tarefa_id: tarefa.tarefa_parametrizada_id,
+              erro: `Equipamento "${conflitoEquipRes.rows[0].nome}" já está alocado noutro serviço na data ${tarefa.data}`,
+            });
+          }
+        }
+      }
+    }
+
+    for (const tarefa of tarefas) {
+      const conflitoRes = await client.query(
+        `SELECT sf.servico_id, sf.data_inicio, f.nome as funcionario_nome
+         FROM servico_funcionario sf
+         JOIN funcionario f ON sf.funcionario_id = f.id
+         WHERE sf.funcionario_id = $1 AND sf.data_inicio = $2`,
+        [tarefa.funcionario_id, tarefa.data],
+      );
+
+      if (conflitoRes.rows.length > 0) {
+        erros.push({
+          tarefa_id: tarefa.tarefa_parametrizada_id,
+          erro: `Funcionário ${conflitoRes.rows[0].funcionario_nome} já tem serviço agendado na data ${tarefa.data}`,
+        });
+      }
+    }
+
+    if (erros.length > 0) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ erros });
+    }
+
     const servicoRes = await client.query(
       `INSERT INTO servico (pedido_id, data_inicio_prevista, data_fim_prevista, estado)
        VALUES ($1, $2, $3, 'agendado')
        RETURNING id`,
-      [pedidoId, dataInicioPrevista, dataFimPrevista]
+      [pedidoId, dataInicioPrevista, dataFimPrevista],
     );
     const servicoId = servicoRes.rows[0].id;
 
-    // 3. Processar cada tarefa
     for (const tarefa of tarefas) {
-      const { tarefa_parametrizada_id, data, horaInicio, horaFim, funcionario_id, equipamento_id, consumiveis } = tarefa;
+      const {
+        tarefa_parametrizada_id,
+        data,
+        horaInicio,
+        horaFim,
+        funcionario_id,
+        equipamento_id,
+        consumiveis,
+      } = tarefa;
 
-      if (!tarefa_parametrizada_id || !data || !horaInicio || !horaFim || !funcionario_id) {
-        await client.query('ROLLBACK');
-        return res.status(400).json({ erro: 'Cada tarefa deve ter tarefa_parametrizada_id, data, horaInicio, horaFim e funcionario_id' });
+      if (
+        !tarefa_parametrizada_id ||
+        !data ||
+        !horaInicio ||
+        !horaFim ||
+        !funcionario_id
+      ) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          erro: "Cada tarefa deve ter tarefa_parametrizada_id, data, horaInicio, horaFim e funcionario_id",
+        });
       }
 
-      // Calcular horas previstas (diferença entre hora fim e início)
-      const horasPrevistas = (new Date(`1970-01-01T${horaFim}Z`) - new Date(`1970-01-01T${horaInicio}Z`)) / (1000 * 3600);
+      const horasPrevistas =
+        (new Date(`1970-01-01T${horaFim}Z`) -
+          new Date(`1970-01-01T${horaInicio}Z`)) /
+        (1000 * 3600);
       if (horasPrevistas <= 0) {
-        await client.query('ROLLBACK');
-        return res.status(400).json({ erro: 'Hora fim deve ser superior à hora início' });
+        await client.query("ROLLBACK");
+        return res
+          .status(400)
+          .json({ erro: "Hora fim deve ser superior à hora início" });
       }
 
-      // Obter nome da tarefa parametrizada
       const tarefaParamRes = await client.query(
         `SELECT nome, descricao FROM tarefa_parametrizada WHERE id = $1`,
-        [tarefa_parametrizada_id]
+        [tarefa_parametrizada_id],
       );
       if (tarefaParamRes.rows.length === 0) {
-        await client.query('ROLLBACK');
-        return res.status(404).json({ erro: `Tarefa parametrizada ${tarefa_parametrizada_id} não encontrada` });
+        await client.query("ROLLBACK");
+        return res.status(404).json({
+          erro: `Tarefa parametrizada ${tarefa_parametrizada_id} não encontrada`,
+        });
       }
       const descricaoTarefa = tarefaParamRes.rows[0].nome;
 
-      // Inserir tarefa_servico
       const tarefaServicoRes = await client.query(
         `INSERT INTO tarefa_servico (servico_id, tarefa_parametrizada_id, descricao, horas_previstas)
          VALUES ($1, $2, $3, $4) RETURNING id`,
-        [servicoId, tarefa_parametrizada_id, descricaoTarefa, horasPrevistas]
+        [servicoId, tarefa_parametrizada_id, descricaoTarefa, horasPrevistas],
       );
       const tarefaServicoId = tarefaServicoRes.rows[0].id;
 
-      // Alocar funcionário (servico_funcionario)
       await client.query(
         `INSERT INTO servico_funcionario (servico_id, funcionario_id, data_inicio, data_fim)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (servico_id, funcionario_id, data_inicio) DO NOTHING`,
-        [servicoId, funcionario_id, data, data]
+        [servicoId, funcionario_id, data, data],
       );
 
-      // Alocar equipamento (se fornecido)
       if (equipamento_id) {
         await client.query(
           `INSERT INTO servico_equipamento (servico_id, equipamento_id, horas_utilizadas, funcionario_id, data_hora)
            VALUES ($1, $2, $3, $4, ($5 || ' ' || $6)::timestamp)`,
-          [servicoId, equipamento_id, horasPrevistas, funcionario_id, data, horaInicio]
+          [
+            servicoId,
+            equipamento_id,
+            horasPrevistas,
+            funcionario_id,
+            data,
+            horaInicio,
+          ],
         );
       }
 
-      // Alocar consumíveis (se fornecidos)
       if (consumiveis && Array.isArray(consumiveis)) {
         for (const cons of consumiveis) {
           const { consumivel_id, quantidade_usada } = cons;
           if (!consumivel_id || !quantidade_usada) continue;
           const consumivelRes = await client.query(
             `SELECT custo_unitario FROM consumivel WHERE id = $1`,
-            [consumivel_id]
+            [consumivel_id],
           );
           const custoUnitario = consumivelRes.rows[0]?.custo_unitario || 0;
           await client.query(
             `INSERT INTO servico_consumivel (servico_id, consumivel_id, quantidade_usada, custo_unitario, funcionario_id, data_hora)
              VALUES ($1, $2, $3, $4, $5, NOW())`,
-            [servicoId, consumivel_id, quantidade_usada, custoUnitario, funcionario_id]
+            [
+              servicoId,
+              consumivel_id,
+              quantidade_usada,
+              custoUnitario,
+              funcionario_id,
+            ],
           );
         }
       }
     }
 
-    // 4. Atualizar estado do pedido para 'agendado'
-    await client.query(`UPDATE pedido SET estado = 'agendado' WHERE id = $1`, [pedidoId]);
+    await client.query(`UPDATE pedido SET estado = 'agendado' WHERE id = $1`, [
+      pedidoId,
+    ]);
 
-    await client.query('COMMIT');
-    res.status(201).json({ mensagem: 'Serviço agendado com sucesso', servico_id: servicoId });
+    await client.query("COMMIT");
+    res.status(201).json({
+      mensagem: "Serviço agendado com sucesso",
+      servico_id: servicoId,
+    });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query("ROLLBACK");
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao agendar serviço' });
+    res.status(500).json({ erro: "Erro ao agendar serviço" });
   } finally {
     client.release();
   }
 });
 
+// POST /api/servicos/validar-agendamento – validar stock, conflitos e equipamentos antes de agendar
+router.post("/validar-agendamento", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
+  }
+
+  const { pedidoId, tarefas } = req.body;
+
+  const erros = [];
+
+  for (const tarefa of tarefas) {
+    if (tarefa.consumiveis && tarefa.consumiveis.length > 0) {
+      for (const cons of tarefa.consumiveis) {
+        const stockRes = await db.query(
+          "SELECT quantidade_stock, nome, unidade FROM consumivel WHERE id = $1",
+          [cons.consumivel_id],
+        );
+        if (stockRes.rows.length === 0) {
+          erros.push({
+            tarefa_id: tarefa.tarefa_parametrizada_id,
+            erro: `Consumível com ID ${cons.consumivel_id} não encontrado`,
+          });
+        } else {
+          const stockAtual = parseFloat(stockRes.rows[0].quantidade_stock);
+          const nomeConsumivel = stockRes.rows[0].nome;
+          const unidade = stockRes.rows[0].unidade;
+          if (cons.quantidade_usada > stockAtual) {
+            erros.push({
+              tarefa_id: tarefa.tarefa_parametrizada_id,
+              erro: `Stock insuficiente para "${nomeConsumivel}". Disponível: ${stockAtual} ${unidade}, Necessário: ${cons.quantidade_usada}`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  for (const tarefa of tarefas) {
+    if (tarefa.equipamento_id) {
+      const equipRes = await db.query(
+        "SELECT estado, nome FROM equipamento WHERE id = $1",
+        [tarefa.equipamento_id],
+      );
+      if (equipRes.rows.length === 0) {
+        erros.push({
+          tarefa_id: tarefa.tarefa_parametrizada_id,
+          erro: `Equipamento com ID ${tarefa.equipamento_id} não encontrado`,
+        });
+      } else {
+        const estado = equipRes.rows[0].estado;
+        const nomeEquip = equipRes.rows[0].nome;
+        if (estado !== "operacional") {
+          erros.push({
+            tarefa_id: tarefa.tarefa_parametrizada_id,
+            erro: `Equipamento "${nomeEquip}" não está operacional (estado: ${estado})`,
+          });
+        }
+
+        // NOVO: Validar conflito de equipamento por dia
+        const conflitoEquipRes = await db.query(
+          `SELECT se.id, e.nome
+         FROM servico_equipamento se
+         JOIN equipamento e ON se.equipamento_id = e.id
+         WHERE se.equipamento_id = $1 
+           AND se.data_hora::DATE = $2`,
+          [tarefa.equipamento_id, tarefa.data],
+        );
+
+        if (conflitoEquipRes.rows.length > 0) {
+          erros.push({
+            tarefa_id: tarefa.tarefa_parametrizada_id,
+            erro: `Equipamento "${conflitoEquipRes.rows[0].nome}" já está alocado noutro serviço na data ${tarefa.data}`,
+          });
+        }
+      }
+    }
+  }
+
+  for (const tarefa of tarefas) {
+    const conflitoRes = await db.query(
+      `SELECT sf.servico_id, sf.data_inicio, f.nome as funcionario_nome
+       FROM servico_funcionario sf
+       JOIN funcionario f ON sf.funcionario_id = f.id
+       WHERE sf.funcionario_id = $1 AND sf.data_inicio = $2`,
+      [tarefa.funcionario_id, tarefa.data],
+    );
+
+    if (conflitoRes.rows.length > 0) {
+      erros.push({
+        tarefa_id: tarefa.tarefa_parametrizada_id,
+        erro: `Funcionário ${conflitoRes.rows[0].funcionario_nome} já tem serviço agendado na data ${tarefa.data}`,
+      });
+    }
+  }
+
+  if (erros.length > 0) {
+    return res.status(409).json({ erros });
+  }
+
+  res.status(200).json({ mensagem: "Validação ok" });
+});
+
 // 3.2.7.2. POST /api/servicos/:servicoId/funcionarios – alocar funcionário
-router.post('/:servicoId/funcionarios', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores' });
+router.post("/:servicoId/funcionarios", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
   }
   const servicoId = parseInt(req.params.servicoId);
   const { funcionarioId, dataInicio, dataFim } = req.body;
   if (isNaN(servicoId) || !funcionarioId || !dataInicio) {
-    return res.status(400).json({ erro: 'servicoId, funcionarioId e dataInicio são obrigatórios' });
+    return res
+      .status(400)
+      .json({ erro: "servicoId, funcionarioId e dataInicio são obrigatórios" });
   }
   try {
     const result = await db.query(
       `INSERT INTO servico_funcionario (servico_id, funcionario_id, data_inicio, data_fim)
        VALUES ($1, $2, $3, $4)
        RETURNING *`,
-      [servicoId, funcionarioId, dataInicio, dataFim || null]
+      [servicoId, funcionarioId, dataInicio, dataFim || null],
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao alocar funcionário' });
+    res.status(500).json({ erro: "Erro ao alocar funcionário" });
   }
 });
 
 // 3.2.7.3. POST /api/servicos/:servicoId/equipamentos – registar uso de equipamento
-router.post('/:servicoId/equipamentos', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores' });
+router.post("/:servicoId/equipamentos", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
   }
   const servicoId = parseInt(req.params.servicoId);
   const { equipamentoId, horasUtilizadas, funcionarioId, dataHora } = req.body;
-  if (!equipamentoId || horasUtilizadas == null || !funcionarioId || !dataHora) {
-    return res.status(400).json({ erro: 'equipamentoId, horasUtilizadas, funcionarioId e dataHora são obrigatórios' });
+  if (
+    !equipamentoId ||
+    horasUtilizadas == null ||
+    !funcionarioId ||
+    !dataHora
+  ) {
+    return res.status(400).json({
+      erro: "equipamentoId, horasUtilizadas, funcionarioId e dataHora são obrigatórios",
+    });
   }
   try {
     const result = await db.query(
       `INSERT INTO servico_equipamento (servico_id, equipamento_id, horas_utilizadas, funcionario_id, data_hora)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [servicoId, equipamentoId, horasUtilizadas, funcionarioId, dataHora]
+      [servicoId, equipamentoId, horasUtilizadas, funcionarioId, dataHora],
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao registar uso de equipamento' });
+    res.status(500).json({ erro: "Erro ao registar uso de equipamento" });
   }
 });
 
 // 3.2.7.4. POST /api/servicos/:servicoId/consumiveis – registar consumo
-router.post('/:servicoId/consumiveis', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores' });
+router.post("/:servicoId/consumiveis", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
   }
   const servicoId = parseInt(req.params.servicoId);
-  const { consumivelId, quantidadeUsada, custoUnitario, funcionarioId, dataHora } = req.body;
-  if (!consumivelId || quantidadeUsada == null || !custoUnitario || !funcionarioId || !dataHora) {
-    return res.status(400).json({ erro: 'consumivelId, quantidadeUsada, custoUnitario, funcionarioId e dataHora são obrigatórios' });
+  const {
+    consumivelId,
+    quantidadeUsada,
+    custoUnitario,
+    funcionarioId,
+    dataHora,
+  } = req.body;
+  if (
+    !consumivelId ||
+    quantidadeUsada == null ||
+    !custoUnitario ||
+    !funcionarioId ||
+    !dataHora
+  ) {
+    return res.status(400).json({
+      erro: "consumivelId, quantidadeUsada, custoUnitario, funcionarioId e dataHora são obrigatórios",
+    });
   }
   try {
     const result = await db.query(
       `INSERT INTO servico_consumivel (servico_id, consumivel_id, quantidade_usada, custo_unitario, funcionario_id, data_hora)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
-      [servicoId, consumivelId, quantidadeUsada, custoUnitario, funcionarioId, dataHora]
+      [
+        servicoId,
+        consumivelId,
+        quantidadeUsada,
+        custoUnitario,
+        funcionarioId,
+        dataHora,
+      ],
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao registar consumo' });
+    res.status(500).json({ erro: "Erro ao registar consumo" });
   }
 });
 
 // 3.2.7.5. GET /api/servicos/:id – detalhe completo
-router.get('/:id', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores' });
+router.get("/:id", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
   }
   const servicoId = parseInt(req.params.id);
-  if (isNaN(servicoId)) return res.status(400).json({ erro: 'ID inválido' });
+  if (isNaN(servicoId)) return res.status(400).json({ erro: "ID inválido" });
   try {
     // Serviço base
-    const servicoRes = await db.query('SELECT * FROM servico WHERE id = $1', [servicoId]);
+    const servicoRes = await db.query("SELECT * FROM servico WHERE id = $1", [
+      servicoId,
+    ]);
     if (servicoRes.rows.length === 0) {
-      return res.status(404).json({ erro: 'Serviço não encontrado' });
+      return res.status(404).json({ erro: "Serviço não encontrado" });
     }
     const servico = servicoRes.rows[0];
 
@@ -333,7 +616,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
        FROM tarefa_servico ts
        JOIN tarefa_parametrizada tp ON ts.tarefa_parametrizada_id = tp.id
        WHERE ts.servico_id = $1`,
-      [servicoId]
+      [servicoId],
     );
 
     // Funcionários alocados
@@ -342,7 +625,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
        FROM servico_funcionario sf
        JOIN funcionario f ON sf.funcionario_id = f.id
        WHERE sf.servico_id = $1`,
-      [servicoId]
+      [servicoId],
     );
 
     // Equipamentos utilizados
@@ -351,7 +634,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
        FROM servico_equipamento se
        JOIN equipamento e ON se.equipamento_id = e.id
        WHERE se.servico_id = $1`,
-      [servicoId]
+      [servicoId],
     );
 
     // Consumíveis
@@ -360,7 +643,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
        FROM servico_consumivel sc
        JOIN consumivel c ON sc.consumivel_id = c.id
        WHERE sc.servico_id = $1`,
-      [servicoId]
+      [servicoId],
     );
 
     res.json({
@@ -368,18 +651,18 @@ router.get('/:id', authenticateToken, async (req, res) => {
       tarefas: tarefas.rows,
       funcionarios: funcionarios.rows,
       equipamentos: equipamentos.rows,
-      consumiveis: consumiveis.rows
+      consumiveis: consumiveis.rows,
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao obter detalhes do serviço' });
+    res.status(500).json({ erro: "Erro ao obter detalhes do serviço" });
   }
 });
 
 // 3.2.7.6. GET /api/servicos – listagem com filtros
-router.get('/', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores' });
+router.get("/", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
   }
   const { estado, dataInicioPrevista, dataFimPrevista, clienteId } = req.query;
   let query = `
@@ -415,77 +698,81 @@ router.get('/', authenticateToken, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao listar serviços' });
+    res.status(500).json({ erro: "Erro ao listar serviços" });
   }
 });
 
 // 3.2.7.7. PUT /api/servicos/:id/concluir – admin conclui serviço
-router.put('/:id/concluir', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores podem concluir serviços' });
+router.put("/:id/concluir", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res
+      .status(403)
+      .json({ erro: "Apenas administradores podem concluir serviços" });
   }
   const servicoId = parseInt(req.params.id);
-  if (isNaN(servicoId)) return res.status(400).json({ erro: 'ID inválido' });
+  if (isNaN(servicoId)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
     // Obter o pedido_id associado ao serviço e verificar se o serviço existe
     const servicoRes = await db.query(
-      'SELECT s.id, s.estado, s.pedido_id FROM servico s WHERE s.id = $1',
-      [servicoId]
+      "SELECT s.id, s.estado, s.pedido_id FROM servico s WHERE s.id = $1",
+      [servicoId],
     );
     if (servicoRes.rows.length === 0) {
-      return res.status(404).json({ erro: 'Serviço não encontrado' });
+      return res.status(404).json({ erro: "Serviço não encontrado" });
     }
     const servico = servicoRes.rows[0];
-    if (servico.estado === 'concluído') {
-      return res.status(400).json({ erro: 'Serviço já está concluído' });
+    if (servico.estado === "concluído") {
+      return res.status(400).json({ erro: "Serviço já está concluído" });
     }
 
     const now = new Date();
     const client = await db.connect();
     try {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
 
       // Atualizar serviço
       const result = await client.query(
         `UPDATE servico SET estado = 'concluído', data_fim_real = $1 WHERE id = $2 RETURNING *`,
-        [now, servicoId]
+        [now, servicoId],
       );
 
       // Atualizar o pedido associado
       await client.query(
         `UPDATE pedido SET estado = 'concluído' WHERE id = $1 AND estado != 'concluído'`,
-        [servico.pedido_id]
+        [servico.pedido_id],
       );
 
-      await client.query('COMMIT');
+      await client.query("COMMIT");
       res.json(result.rows[0]);
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query("ROLLBACK");
       console.error(err);
-      res.status(500).json({ erro: 'Erro ao concluir serviço e atualizar pedido' });
+      res
+        .status(500)
+        .json({ erro: "Erro ao concluir serviço e atualizar pedido" });
     } finally {
       client.release();
     }
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao concluir serviço' });
+    res.status(500).json({ erro: "Erro ao concluir serviço" });
   }
 });
 
 // GET /api/servicos/pedido/:pedidoId - obtém serviço com tarefas e fotos
-router.get('/pedido/:pedidoId', authenticateToken, async (req, res) => {
+router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
   const pedidoId = parseInt(req.params.pedidoId);
-  if (isNaN(pedidoId)) return res.status(400).json({ erro: 'ID inválido' });
+  if (isNaN(pedidoId)) return res.status(400).json({ erro: "ID inválido" });
 
   // Verificar permissão (cliente só vê os seus pedidos)
-  if (req.user.perfil === 'cliente') {
+  if (req.user.perfil === "cliente") {
     const check = await db.query(
-      'SELECT id FROM pedido WHERE id = $1 AND cliente_id = $2',
-      [pedidoId, req.user.id]
+      "SELECT id FROM pedido WHERE id = $1 AND cliente_id = $2",
+      [pedidoId, req.user.id],
     );
     if (check.rows.length === 0) {
-      return res.status(403).json({ erro: 'Não tem permissão' });
+      return res.status(403).json({ erro: "Não tem permissão" });
     }
   }
 
@@ -493,10 +780,12 @@ router.get('/pedido/:pedidoId', authenticateToken, async (req, res) => {
     // Obter o serviço
     const servicoRes = await db.query(
       `SELECT s.* FROM servico s WHERE s.pedido_id = $1`,
-      [pedidoId]
+      [pedidoId],
     );
     if (servicoRes.rows.length === 0) {
-      return res.status(404).json({ erro: 'Serviço não encontrado para este pedido' });
+      return res
+        .status(404)
+        .json({ erro: "Serviço não encontrado para este pedido" });
     }
     const servico = servicoRes.rows[0];
 
@@ -524,22 +813,22 @@ router.get('/pedido/:pedidoId', authenticateToken, async (req, res) => {
       FROM tarefa_servico ts
       WHERE ts.servico_id = $1
       ORDER BY ts.id`,
-      [servico.id]
+      [servico.id],
     );
 
     // Combinar fotos antes e depois num único array
-    const tarefas = tarefasRes.rows.map(row => ({
+    const tarefas = tarefasRes.rows.map((row) => ({
       id: row.id,
       descricao: row.descricao,
       horas_previstas: row.horas_previstas,
       horas_efectivas: row.horas_efectivas,
-      fotos: [...(row.fotos_antes || []), ...(row.fotos_depois || [])]
+      fotos: [...(row.fotos_antes || []), ...(row.fotos_depois || [])],
     }));
 
     res.json({ ...servico, tarefas });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao obter serviço com tarefas' });
+    res.status(500).json({ erro: "Erro ao obter serviço com tarefas" });
   }
 });
 
