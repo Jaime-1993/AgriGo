@@ -216,13 +216,16 @@ function ConsultarPedidos() {
       });
       if (tarefas && tarefas.length > 0) {
         tarefas.forEach((tarefa) => {
-          eventos.push({
-            estado: "Tarefa",
-            data: null,
-            descricao: tarefa.descricao,
-            tarefaId: tarefa.id,
-            fotos: tarefa.fotos,
-          });
+          // Só mostrar tarefa se tiver pelo menos uma foto
+          if (tarefa.fotos && tarefa.fotos.length > 0) {
+            eventos.push({
+              estado: "Tarefa",
+              data: null,
+              descricao: tarefa.descricao,
+              tarefaId: tarefa.id,
+              fotos: tarefa.fotos,
+            });
+          }
         });
       }
     }
@@ -233,7 +236,6 @@ function ConsultarPedidos() {
         descricao: "Serviço concluído",
       });
     }
-    // Não ordenar – a sequência já está correcta
     return eventos;
   };
 
