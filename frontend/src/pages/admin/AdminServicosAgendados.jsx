@@ -11,7 +11,18 @@ function AdminServicosAgendados() {
   const [erro, setErro] = useState("");
 
   useEffect(() => {
-    // Vamos preencher na Fase 1
+    const fetchServicos = async () => {
+      try {
+        const res = await api.get("/api/servicos?estado=agendado");
+        setServicos(res.data);
+      } catch (err) {
+        console.error(err);
+        setErro("Erro ao carregar serviços agendados");
+      } finally {
+        setCarregando(false);
+      }
+    };
+    fetchServicos();
   }, []);
 
   return (
@@ -55,7 +66,9 @@ function AdminServicosAgendados() {
               </div>
             )}
             {carregando ? (
-              <p className="text-center text-gray-500">A carregar serviços...</p>
+              <p className="text-center text-gray-500">
+                A carregar serviços...
+              </p>
             ) : servicos.length === 0 ? (
               <p className="text-center text-gray-500">
                 Nenhum serviço agendado.
