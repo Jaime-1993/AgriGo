@@ -13,6 +13,11 @@ function AdminServicosExecucao() {
   const [detalhes, setDetalhes] = useState({});
   const [carregandoDetalhe, setCarregandoDetalhe] = useState({});
   const [registosTarefa, setRegistosTarefa] = useState({});
+  const [modalFotos, setModalFotos] = useState({
+    open: false,
+    titulo: "",
+    fotos: [], // array de { url, tipo }
+  });
 
   useEffect(() => {
     const fetchServicos = async () => {
@@ -65,6 +70,22 @@ function AdminServicosExecucao() {
       return { texto: "Concluída", cor: "bg-green-100 text-green-700" };
     }
     return { texto: "Em execução", cor: "bg-blue-100 text-blue-700" };
+  };
+
+  const abrirModalFotos = (titulo, fotos) => {
+    setModalFotos({
+      open: true,
+      titulo,
+      fotos,
+    });
+  };
+
+  const fecharModalFotos = () => {
+    setModalFotos({
+      open: false,
+      titulo: "",
+      fotos: [],
+    });
   };
 
   return (
@@ -320,19 +341,45 @@ function AdminServicosExecucao() {
                                                   )}
                                                 </div>
 
-                                                {/* Botões de fotos (Fase 4) */}
-                                                {registo &&
-                                                  registo.foto_antes_url && (
-                                                    <button className="mt-2 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded">
+                                                {/* Botões de fotos */}
+                                                <div className="mt-2 flex flex-wrap gap-2">
+                                                  {registo?.foto_antes_url && (
+                                                    <button
+                                                      onClick={() =>
+                                                        abrirModalFotos(
+                                                          `Foto de início - ${tarefa.descricao}`,
+                                                          [
+                                                            {
+                                                              url: registo.foto_antes_url,
+                                                              tipo: "Início",
+                                                            },
+                                                          ],
+                                                        )
+                                                      }
+                                                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                    >
                                                       Ver foto de início
                                                     </button>
                                                   )}
-                                                {registo &&
-                                                  registo.foto_depois_url && (
-                                                    <button className="mt-2 ml-2 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded">
+                                                  {registo?.foto_depois_url && (
+                                                    <button
+                                                      onClick={() =>
+                                                        abrirModalFotos(
+                                                          `Foto de fim - ${tarefa.descricao}`,
+                                                          [
+                                                            {
+                                                              url: registo.foto_depois_url,
+                                                              tipo: "Fim",
+                                                            },
+                                                          ],
+                                                        )
+                                                      }
+                                                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                    >
                                                       Ver foto de fim
                                                     </button>
                                                   )}
+                                                </div>
                                               </div>
                                             );
                                           })}
@@ -348,6 +395,45 @@ function AdminServicosExecucao() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Modal de fotos */}
+            {modalFotos.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                <div className="bg-white rounded-xl max-w-lg w-full p-6 max-h-[90vh] overflow-auto">
+                  <h3 className="text-xl font-bold mb-4">
+                    {modalFotos.titulo}
+                  </h3>
+                  <div className="space-y-4">
+                    {modalFotos.fotos.length === 0 ? (
+                      <p className="text-gray-500">Não há fotos disponíveis.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-4">
+                        {modalFotos.fotos.map((foto, idx) => (
+                          <div key={idx} className="text-center">
+                            <img
+                              src={foto.url}
+                              alt={foto.tipo}
+                              className="max-w-full max-h-96 object-contain border rounded mx-auto"
+                            />
+                            <p className="text-xs text-gray-500 mt-1 capitalize">
+                              {foto.tipo}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex justify-end mt-4">
+                    <button
+                      onClick={fecharModalFotos}
+                      className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300"
+                    >
+                      Fechar
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>
