@@ -73,16 +73,16 @@ function AdminAgendarServico() {
             const quantidade = parseFloat(servico.quantidade);
 
             if (id === 999) {
-              // Serviço personalizado: não somar, guardar a duração individual
-              // Se houver múltiplos, criar uma entrada por cada? Ou somar?
-              // Por enquanto, vamos criar uma tarefa por cada serviço 999
-              if (!quantidadesPorServico[`${id}_${Date.now()}`]) {
-                quantidadesPorServico[`${id}_${Date.now()}`] = {
+              // Serviço personalizado: somar as durações? Ou guardar a primeira?
+              // Por agora, vamos somar (caso haja múltiplos)
+              if (!quantidadesPorServico[id]) {
+                quantidadesPorServico[id] = {
                   servicoId: id,
-                  quantidade: quantidade,
+                  quantidade: 0,
                   nome: servico.nome,
                 };
               }
+              quantidadesPorServico[id].quantidade += quantidade;
             } else {
               if (!quantidadesPorServico[id]) {
                 quantidadesPorServico[id] = {
@@ -100,45 +100,55 @@ function AdminAgendarServico() {
             const servicoId = item.servicoId;
             const quantidadeTotal = item.quantidade;
 
-            try {
-              const tarefasRes = await api.get(
-                `/api/servicos-param/${servicoId}/tarefas`,
-              );
+            if (servicoId === 999) {
+              // Serviço personalizado: criar tarefa manualmente (não buscar da API)
+              const tarefaPersonalizada = {
+                id: 999,
+                nome: "Tarefa personalizada",
+                duracao_estimada_horas: quantidadeTotal, // quantidade já é a duração em horas
+              };
 
-              for (let tarefa of tarefasRes.data) {
-                let duracaoTotal;
-                if (servicoId === 999) {
-                  // Serviço personalizado: quantidade já é a duração em horas
-                  duracaoTotal = quantidadeTotal;
-                } else {
+              novoAgendamento[pedido.id][999] = {
+                tarefa_id: tarefaPersonalizada.id,
+                nome: tarefaPersonalizada.nome,
+                duracao_estimada_horas:
+                  tarefaPersonalizada.duracao_estimada_horas,
+                data: "",
+                horaInicio: "",
+                horaFim: "",
+                funcionario_id: "",
+                equipamento_id: "",
+                consumiveis: [],
+              };
+            } else {
+              // Serviços normais: buscar tarefas da API
+              try {
+                const tarefasRes = await api.get(
+                  `/api/servicos-param/${servicoId}/tarefas`,
+                );
+                for (let tarefa of tarefasRes.data) {
                   const duracaoBase =
                     parseFloat(tarefa.duracao_estimada_horas) || 0;
-                  duracaoTotal = duracaoBase * quantidadeTotal;
+                  const duracaoTotal = duracaoBase * quantidadeTotal;
+
+                  novoAgendamento[pedido.id][tarefa.id] = {
+                    tarefa_id: tarefa.id,
+                    nome: tarefa.nome,
+                    duracao_estimada_horas: duracaoTotal,
+                    data: "",
+                    horaInicio: "",
+                    horaFim: "",
+                    funcionario_id: "",
+                    equipamento_id: "",
+                    consumiveis: [],
+                  };
                 }
-
-                // Gerar ID único para a tarefa (se houver múltiplos serviços 999)
-                const tarefaId =
-                  servicoId === 999
-                    ? `${tarefa.id}_${Date.now()}_${Math.random()}`
-                    : tarefa.id;
-
-                novoAgendamento[pedido.id][tarefaId] = {
-                  tarefa_id: tarefa.id,
-                  nome: tarefa.nome,
-                  duracao_estimada_horas: duracaoTotal,
-                  data: "",
-                  horaInicio: "",
-                  horaFim: "",
-                  funcionario_id: "",
-                  equipamento_id: "",
-                  consumiveis: [],
-                };
+              } catch (err) {
+                console.error(
+                  `Erro ao buscar tarefas para serviço ${servicoId}`,
+                  err,
+                );
               }
-            } catch (err) {
-              console.error(
-                `Erro ao buscar tarefas para serviço ${servicoId}`,
-                err,
-              );
             }
           }
         }
