@@ -65,9 +65,10 @@ function CriarPedido() {
   useEffect(() => {
     const fetchServicos = async () => {
       try {
-        // Idealmente endpoint público: /api/servicos-param
         const response = await api.get("/api/servicos-param");
-        setServicos(response.data);
+        // Filtrar para remover o serviço personalizado (id=999)
+        const servicosFiltrados = response.data.filter((s) => s.id !== 999);
+        setServicos(servicosFiltrados);
       } catch (err) {
         console.error(err);
         // Fallback para dados estáticos

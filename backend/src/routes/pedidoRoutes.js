@@ -11,16 +11,10 @@ router.post("/", async (req, res) => {
   const cliente_id = req.user.id; // do token (perfil é cliente)
   const { observacoes, data_preferencial, localizacao, servicos } = req.body;
 
-  // Validações básicas
-  if (
-    !data_preferencial ||
-    !localizacao ||
-    !servicos ||
-    !Array.isArray(servicos) ||
-    servicos.length === 0
-  ) {
+  // Validações básicas (removida a exigência de servicos não vazio)
+  if (!data_preferencial || !localizacao) {
     return res.status(400).json({
-      erro: "data_preferencial, localizacao e servicos (array não vazio) são obrigatórios",
+      erro: "data_preferencial e localizacao são obrigatórios",
     });
   }
 
@@ -34,20 +28,21 @@ router.post("/", async (req, res) => {
     );
     const pedido = resultPedido.rows[0];
 
-    // Inserir os serviços do pedido
-    for (const item of servicos) {
-      const { servico_parametrizado_id, quantidade } = item;
-      if (!servico_parametrizado_id || quantidade == null) {
-        // Se algum item estiver mal formatado vamos rejeitar o pedido inteiro.
-        return res.status(400).json({
-          erro: "Cada serviço deve ter servico_parametrizado_id e quantidade",
-        });
+    // Inserir os serviços do pedido (apenas se houver)
+    if (servicos && Array.isArray(servicos) && servicos.length > 0) {
+      for (const item of servicos) {
+        const { servico_parametrizado_id, quantidade } = item;
+        if (!servico_parametrizado_id || quantidade == null) {
+          return res.status(400).json({
+            erro: "Cada serviço deve ter servico_parametrizado_id e quantidade",
+          });
+        }
+        await db.query(
+          `INSERT INTO pedido_servico (pedido_id, servico_parametrizado_id, quantidade)
+           VALUES ($1, $2, $3)`,
+          [pedido.id, servico_parametrizado_id, quantidade],
+        );
       }
-      await db.query(
-        `INSERT INTO pedido_servico (pedido_id, servico_parametrizado_id, quantidade)
-         VALUES ($1, $2, $3)`,
-        [pedido.id, servico_parametrizado_id, quantidade],
-      );
     }
 
     // Procurar os serviços inseridos para devolver no response
@@ -297,9 +292,9 @@ router.get("/", authenticateToken, async (req, res) => {
 });
 
 // GET /api/pedidos/admin/para-agendar - pedidos aprovados sem serviço
-router.get('/admin/para-agendar', authenticateToken, async (req, res) => {
-  if (req.user.perfil !== 'administrador') {
-    return res.status(403).json({ erro: 'Apenas administradores' });
+router.get("/admin/para-agendar", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
   }
 
   try {
@@ -317,23 +312,31 @@ router.get('/admin/para-agendar', authenticateToken, async (req, res) => {
              AND oe.estado = 'aprovado'
          )
          AND NOT EXISTS (SELECT 1 FROM servico s WHERE s.pedido_id = p.id)
-       ORDER BY p.data_criacao DESC`
+       ORDER BY p.data_criacao DESC`,
     );
     // Buscar serviços de cada pedido (para mostrar no frontend)
     for (let pedido of result.rows) {
       const servicosRes = await db.query(
-        `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
-         FROM pedido_servico ps
-         JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
-         WHERE ps.pedido_id = $1`,
-        [pedido.id]
+        `SELECT os.servico_parametrizado_id, os.quantidade, sp.nome
+     FROM orcamento_servico os
+     JOIN servico_parametrizado sp ON os.servico_parametrizado_id = sp.id
+     WHERE os.versao_id = (
+       SELECT vo.id
+       FROM versao_orcamento vo
+       JOIN orcamento_estado oe ON vo.id = oe.versao_id
+       WHERE vo.orcamento_id = (SELECT id FROM orcamento WHERE pedido_id = $1)
+         AND oe.estado = 'aprovado'
+       ORDER BY oe.data_hora DESC
+       LIMIT 1
+     )`,
+        [pedido.id],
       );
       pedido.servicos = servicosRes.rows;
     }
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao listar pedidos para agendar' });
+    res.status(500).json({ erro: "Erro ao listar pedidos para agendar" });
   }
 });
 

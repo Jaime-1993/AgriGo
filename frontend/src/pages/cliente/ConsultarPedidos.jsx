@@ -426,7 +426,10 @@ function ConsultarPedidos() {
                                   pedido.servicos.length > 0 ? (
                                     pedido.servicos.map((s) => (
                                       <div key={s.servico_id}>
-                                        {s.nome} – {s.quantidade} m²
+                                        {s.nome} –{" "}
+                                        {s.servico_parametrizado_id === 999
+                                          ? `${s.quantidade} horas`
+                                          : `${s.quantidade} m²`}
                                       </div>
                                     ))
                                   ) : (
@@ -741,7 +744,10 @@ function ConsultarPedidos() {
                   <div key={idx} className="border-b pb-2">
                     <div className="font-medium">{item.nome}</div>
                     <div className="text-sm">
-                      Quantidade: {item.quantidade} m²
+                      Quantidade:{" "}
+                      {item.servico_parametrizado_id === 999
+                        ? `${item.quantidade} horas`
+                        : `${item.quantidade} m²`}
                     </div>
                     <div className="text-sm">
                       Preço unitário: {item.preco_unitario} €

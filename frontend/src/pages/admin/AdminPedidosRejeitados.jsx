@@ -122,6 +122,20 @@ function AdminPedidosRejeitados() {
       (s) => s.id == novoServicoSelecionado,
     );
     if (!servico) return;
+
+    // VERIFICAR SE JÁ EXISTE NA LISTA
+    const jaExiste = itensOrcamento.some(
+      (item) => item.servico_parametrizado_id === servico.id,
+    );
+    if (jaExiste) {
+      showToast(
+        `Serviço "${servico.nome}" já foi adicionado a este orçamento.`,
+        "error",
+      );
+      setNovoServicoSelecionado("");
+      return;
+    }
+
     if (servico.id === 999) {
       const novoItem = {
         servico_parametrizado_id: 999,
@@ -223,13 +237,20 @@ function AdminPedidosRejeitados() {
       const payload = {
         pedidoId: modalOrcamento.pedido.id,
         duracaoEstimadaHoras: calcularDuracaoTotal(),
-        itens: itensOrcamento.map((item) => ({
-          servico_parametrizado_id: item.servico_parametrizado_id,
-          quantidade: item.quantidade,
-          preco_unitario: item.isOutro
-            ? item.subtotal / item.quantidade
-            : item.preco_unitario,
-        })),
+        itens: itensOrcamento.map((item) => {
+          if (item.isOutro || item.servico_parametrizado_id === 999) {
+            return {
+              servico_parametrizado_id: 999,
+              quantidade: item.duracao, // duração em horas
+              preco_unitario: item.subtotal / item.duracao,
+            };
+          }
+          return {
+            servico_parametrizado_id: item.servico_parametrizado_id,
+            quantidade: item.quantidade,
+            preco_unitario: item.preco_unitario,
+          };
+        }),
       };
       await api.post("/api/orcamentos", payload);
       setToast({ message: "Orçamento enviado com sucesso!", type: "success" });
@@ -258,6 +279,11 @@ function AdminPedidosRejeitados() {
       });
     }
     return d.toLocaleDateString("pt-PT");
+  };
+
+  const showToast = (message, type = "error") => {
+    setToast({ message, type });
+    setTimeout(() => setToast({ message: "", type: "" }), 3000);
   };
 
   return (
@@ -362,7 +388,10 @@ function AdminPedidosRejeitados() {
                                 {pedido.servicos &&
                                   pedido.servicos.map((s) => (
                                     <li key={s.servico_parametrizado_id}>
-                                      {s.nome} – {s.quantidade} m²
+                                      {s.nome} – {s.quantidade}{" "}
+                                      {s.servico_parametrizado_id === 999
+                                        ? "horas"
+                                        : "m²"}
                                     </li>
                                   ))}
                               </ul>
@@ -385,6 +414,9 @@ function AdminPedidosRejeitados() {
                                       item.preco_unitario,
                                     );
                                     const subtotal = qtd * preco;
+                                    const isServicoPersonalizado =
+                                      item.servico_parametrizado_id === 999;
+
                                     return (
                                       <div key={idx} className="border-b pb-2">
                                         <div className="font-medium">
@@ -393,7 +425,9 @@ function AdminPedidosRejeitados() {
                                         <div className="text-sm">
                                           Quantidade:{" "}
                                           {isNaN(qtd) ? "0.00" : qtd.toFixed(2)}{" "}
-                                          m²
+                                          {isServicoPersonalizado
+                                            ? "horas"
+                                            : "m²"}
                                         </div>
                                         <div className="text-sm">
                                           Preço unitário:{" "}
@@ -462,6 +496,13 @@ function AdminPedidosRejeitados() {
             <h3 className="text-xl font-bold mb-4">
               Novo Orçamento – Pedido #{modalOrcamento.pedido?.id}
             </h3>
+            {toast.message && (
+              <div
+                className={`mb-4 p-3 rounded text-sm ${toast.type === "success" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+              >
+                {toast.message}
+              </div>
+            )}
             {carregandoModal ? (
               <p className="text-center text-gray-500">A carregar dados...</p>
             ) : (
@@ -507,24 +548,27 @@ function AdminPedidosRejeitados() {
                       </div>
                     )}
                     <div className="flex flex-wrap gap-4 items-end mt-3 pt-2 border-t">
-                      <div className="w-28">
-                        <label className="block text-xs text-gray-500">
-                          Quantidade (m²)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          value={item.quantidade}
-                          onChange={(e) =>
-                            handleQuantidadeChange(
-                              idx,
-                              parseFloat(e.target.value),
-                            )
-                          }
-                          className="w-full border rounded px-2 py-1 text-sm [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-                      </div>
+                      {!item.isOutro && (
+                        <div className="w-28">
+                          <label className="block text-xs text-gray-500">
+                            Quantidade (m²)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            value={item.quantidade}
+                            onChange={(e) =>
+                              handleQuantidadeChange(
+                                idx,
+                                parseFloat(e.target.value),
+                              )
+                            }
+                            className="w-full border rounded px-2 py-1 text-sm [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                        </div>
+                      )}
+
                       {item.isOutro && (
                         <div className="w-28">
                           <label className="block text-xs text-gray-500">
@@ -542,6 +586,7 @@ function AdminPedidosRejeitados() {
                           />
                         </div>
                       )}
+
                       <div className="w-36">
                         <label className="block text-xs text-gray-500">
                           Subtotal (€)

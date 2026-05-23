@@ -54,6 +54,15 @@ router.post("/", authenticateToken, async (req, res) => {
     });
   }
 
+  // VERIFICAR DUPLICADOS NO ARRAY DE ITENS
+  const servicosIds = itens.map(item => item.servico_parametrizado_id);
+  const hasDuplicates = new Set(servicosIds).size !== servicosIds.length;
+  if (hasDuplicates) {
+    return res.status(400).json({ 
+      erro: "Não é possível adicionar o mesmo serviço mais que uma vez no orçamento" 
+    });
+  }
+
   try {
     // Verificar se o pedido existe e está em estado pendente (ou orçamentado)
     const pedidoRes = await db.query(
@@ -97,7 +106,7 @@ router.post("/", authenticateToken, async (req, res) => {
     const versaoRes = await db.query(
       `INSERT INTO versao_orcamento (orcamento_id, versao, criado_por, orcamento_pai_id)
        VALUES ($1, $2, $3, $4) RETURNING id`,
-      [orcamentoId, proximaVersao, req.user.id, null], // orcamento_pai_id pode ser a versão anterior, mas fica null por simplicidade
+      [orcamentoId, proximaVersao, req.user.id, null],
     );
     const versaoId = versaoRes.rows[0].id;
 

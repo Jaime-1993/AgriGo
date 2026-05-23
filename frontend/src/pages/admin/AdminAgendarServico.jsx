@@ -60,21 +60,72 @@ function AdminAgendarServico() {
       try {
         const res = await api.get("/api/pedidos/admin/para-agendar");
         setPedidos(res.data);
-        // Inicializar estado de agendamento vazio para cada pedido
+
         const novoAgendamento = {};
+
         for (let pedido of res.data) {
           novoAgendamento[pedido.id] = {};
-          // Buscar tarefas reais para cada serviço do pedido
+
+          // Acumular quantidades por serviço
+          const quantidadesPorServico = {};
           for (let servico of pedido.servicos || []) {
+            const id = servico.servico_parametrizado_id;
+            const quantidade = parseFloat(servico.quantidade);
+
+            if (id === 999) {
+              // Serviço personalizado: não somar, guardar a duração individual
+              // Se houver múltiplos, criar uma entrada por cada? Ou somar?
+              // Por enquanto, vamos criar uma tarefa por cada serviço 999
+              if (!quantidadesPorServico[`${id}_${Date.now()}`]) {
+                quantidadesPorServico[`${id}_${Date.now()}`] = {
+                  servicoId: id,
+                  quantidade: quantidade,
+                  nome: servico.nome,
+                };
+              }
+            } else {
+              if (!quantidadesPorServico[id]) {
+                quantidadesPorServico[id] = {
+                  servicoId: id,
+                  quantidade: 0,
+                  nome: servico.nome,
+                };
+              }
+              quantidadesPorServico[id].quantidade += quantidade;
+            }
+          }
+
+          // Buscar tarefas para cada serviço (uma vez por serviço)
+          for (let item of Object.values(quantidadesPorServico)) {
+            const servicoId = item.servicoId;
+            const quantidadeTotal = item.quantidade;
+
             try {
               const tarefasRes = await api.get(
-                `/api/servicos-param/${servico.servico_parametrizado_id}/tarefas`,
+                `/api/servicos-param/${servicoId}/tarefas`,
               );
+
               for (let tarefa of tarefasRes.data) {
-                novoAgendamento[pedido.id][tarefa.id] = {
+                let duracaoTotal;
+                if (servicoId === 999) {
+                  // Serviço personalizado: quantidade já é a duração em horas
+                  duracaoTotal = quantidadeTotal;
+                } else {
+                  const duracaoBase =
+                    parseFloat(tarefa.duracao_estimada_horas) || 0;
+                  duracaoTotal = duracaoBase * quantidadeTotal;
+                }
+
+                // Gerar ID único para a tarefa (se houver múltiplos serviços 999)
+                const tarefaId =
+                  servicoId === 999
+                    ? `${tarefa.id}_${Date.now()}_${Math.random()}`
+                    : tarefa.id;
+
+                novoAgendamento[pedido.id][tarefaId] = {
                   tarefa_id: tarefa.id,
                   nome: tarefa.nome,
-                  duracao_estimada_horas: tarefa.duracao_estimada_horas,
+                  duracao_estimada_horas: duracaoTotal,
                   data: "",
                   horaInicio: "",
                   horaFim: "",
@@ -85,7 +136,7 @@ function AdminAgendarServico() {
               }
             } catch (err) {
               console.error(
-                `Erro ao buscar tarefas para serviço ${servico.servico_parametrizado_id}`,
+                `Erro ao buscar tarefas para serviço ${servicoId}`,
                 err,
               );
             }
@@ -122,163 +173,169 @@ function AdminAgendarServico() {
   };
 
   const handleAgendar = async (pedidoId) => {
-  const tarefasData = Object.values(agendamento[pedidoId]);
+    const tarefasData = Object.values(agendamento[pedidoId]);
 
-  setErroTarefa((prev) => ({ ...prev, [pedidoId]: {} }));
+    setErroTarefa((prev) => ({ ...prev, [pedidoId]: {} }));
 
-  let temErroFrontend = false;
-  const novosErrosFrontend = {};
+    let temErroFrontend = false;
+    const novosErrosFrontend = {};
 
-  for (const tarefa of tarefasData) {
-    const erros = [];
+    for (const tarefa of tarefasData) {
+      const erros = [];
 
-    if (!tarefa.data) {
-      erros.push("Data é obrigatória");
-    } else {
-      const hoje = new Date().toISOString().slice(0, 10);
-      if (tarefa.data < hoje) {
-        erros.push("A data não pode ser anterior ao dia de hoje");
-      }
-    }
-
-    if (!tarefa.horaInicio) {
-      erros.push("Hora início é obrigatória");
-    }
-
-    if (!tarefa.horaFim) {
-      erros.push("Hora fim é obrigatória");
-    } else if (tarefa.horaInicio && tarefa.horaInicio >= tarefa.horaFim) {
-      erros.push("A hora de fim deve ser posterior à hora de início");
-    }
-
-    if (!tarefa.funcionario_id) {
-      erros.push("Funcionário é obrigatório");
-    }
-
-    // Validar conflito de funcionário (mesmo dia, mesmo pedido)
-    const tarefasMesmoDiaMesmoFuncionario = tarefasData.filter(t => 
-      t.data === tarefa.data && 
-      t.funcionario_id === tarefa.funcionario_id &&
-      tarefa.funcionario_id
-    );
-    if (tarefasMesmoDiaMesmoFuncionario.length > 1) {
-      erros.push(`Funcionário já está alocado noutra tarefa neste dia (${tarefa.data})`);
-    }
-
-    // Validar conflito de equipamento (mesmo dia, mesmo pedido)
-    const tarefasMesmoDiaMesmoEquipamento = tarefasData.filter(t => 
-      t.data === tarefa.data && 
-      t.equipamento_id === tarefa.equipamento_id &&
-      tarefa.equipamento_id
-    );
-    if (tarefasMesmoDiaMesmoEquipamento.length > 1) {
-      erros.push(`Equipamento já está alocado noutra tarefa neste dia (${tarefa.data})`);
-    }
-
-    if (erros.length > 0) {
-      temErroFrontend = true;
-      novosErrosFrontend[tarefa.tarefa_id] = erros;
-    }
-  }
-
-  if (temErroFrontend) {
-    setErroTarefa((prev) => ({
-      ...prev,
-      [pedidoId]: {
-        ...prev[pedidoId],
-        ...novosErrosFrontend,
-      },
-    }));
-    document
-      .querySelector(".bg-red-100")
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    return;
-  }
-
-  const tarefasCompletas = tarefasData.filter(
-    (t) => t.data && t.horaInicio && t.horaFim && t.funcionario_id,
-  );
-
-  if (tarefasCompletas.length === 0) {
-    document
-      .querySelector(".bg-red-100")
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    return;
-  }
-
-  const datas = tarefasCompletas.map((t) => t.data).filter((d) => d);
-  if (datas.length === 0) return;
-  const dataInicioPrevista = datas.reduce((a, b) => (a < b ? a : b));
-  const dataFimPrevista = datas.reduce((a, b) => (a > b ? a : b));
-
-  const payload = {
-    pedidoId,
-    dataInicioPrevista,
-    dataFimPrevista,
-    tarefas: tarefasCompletas.map((t) => ({
-      tarefa_parametrizada_id: t.tarefa_id,
-      data: t.data,
-      horaInicio: t.horaInicio,
-      horaFim: t.horaFim,
-      funcionario_id: t.funcionario_id,
-      equipamento_id: t.equipamento_id || null,
-      consumiveis:
-        t.consumiveis?.map((c) => ({
-          consumivel_id: c.id,
-          quantidade_usada: c.quantidade,
-        })) || [],
-    })),
-  };
-
-  // VALIDAR NO BACKEND ANTES DE ABRIR O MODAL
-  try {
-    await api.post("/api/servicos/validar-agendamento", payload);
-
-    // Se chegou aqui, está tudo ok - abrir modal de resumo
-    setModalResumo({
-      open: true,
-      pedidoId,
-      payload,
-    });
-  } catch (err) {
-    const erroData = err.response?.data;
-
-    if (erroData?.erros && Array.isArray(erroData.erros)) {
-      const novosErros = {};
-      for (const item of erroData.erros) {
-        if (item.tarefa_id) {
-          if (!novosErros[item.tarefa_id]) {
-            novosErros[item.tarefa_id] = [];
-          }
-          novosErros[item.tarefa_id].push(item.erro);
+      if (!tarefa.data) {
+        erros.push("Data é obrigatória");
+      } else {
+        const hoje = new Date().toISOString().slice(0, 10);
+        if (tarefa.data < hoje) {
+          erros.push("A data não pode ser anterior ao dia de hoje");
         }
       }
-      setErroTarefa((prev) => ({
-        ...prev,
-        [pedidoId]: {
-          ...prev[pedidoId],
-          ...novosErros,
-        },
-      }));
-    } else if (erroData?.tarefa_id && erroData?.erro) {
-      setErroTarefa((prev) => ({
-        ...prev,
-        [pedidoId]: {
-          ...prev[pedidoId],
-          [erroData.tarefa_id]: [
-            ...(prev[pedidoId]?.[erroData.tarefa_id] || []),
-            erroData.erro,
-          ],
-        },
-      }));
-    } else {
-      alert(erroData?.erro || "Erro ao validar agendamento");
+
+      if (!tarefa.horaInicio) {
+        erros.push("Hora início é obrigatória");
+      }
+
+      if (!tarefa.horaFim) {
+        erros.push("Hora fim é obrigatória");
+      } else if (tarefa.horaInicio && tarefa.horaInicio >= tarefa.horaFim) {
+        erros.push("A hora de fim deve ser posterior à hora de início");
+      }
+
+      if (!tarefa.funcionario_id) {
+        erros.push("Funcionário é obrigatório");
+      }
+
+      // Validar conflito de funcionário (mesmo dia, mesmo pedido)
+      const tarefasMesmoDiaMesmoFuncionario = tarefasData.filter(
+        (t) =>
+          t.data === tarefa.data &&
+          t.funcionario_id === tarefa.funcionario_id &&
+          tarefa.funcionario_id,
+      );
+      if (tarefasMesmoDiaMesmoFuncionario.length > 1) {
+        erros.push(
+          `Funcionário já está alocado noutra tarefa neste dia (${tarefa.data})`,
+        );
+      }
+
+      // Validar conflito de equipamento (mesmo dia, mesmo pedido)
+      const tarefasMesmoDiaMesmoEquipamento = tarefasData.filter(
+        (t) =>
+          t.data === tarefa.data &&
+          t.equipamento_id === tarefa.equipamento_id &&
+          tarefa.equipamento_id,
+      );
+      if (tarefasMesmoDiaMesmoEquipamento.length > 1) {
+        erros.push(
+          `Equipamento já está alocado noutra tarefa neste dia (${tarefa.data})`,
+        );
+      }
+
+      if (erros.length > 0) {
+        temErroFrontend = true;
+        novosErrosFrontend[tarefa.tarefa_id] = erros;
+      }
     }
-    document
-      .querySelector(".bg-red-100")
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-};
+
+    if (temErroFrontend) {
+      setErroTarefa((prev) => ({
+        ...prev,
+        [pedidoId]: {
+          ...prev[pedidoId],
+          ...novosErrosFrontend,
+        },
+      }));
+      document
+        .querySelector(".bg-red-100")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
+    const tarefasCompletas = tarefasData.filter(
+      (t) => t.data && t.horaInicio && t.horaFim && t.funcionario_id,
+    );
+
+    if (tarefasCompletas.length === 0) {
+      document
+        .querySelector(".bg-red-100")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
+    const datas = tarefasCompletas.map((t) => t.data).filter((d) => d);
+    if (datas.length === 0) return;
+    const dataInicioPrevista = datas.reduce((a, b) => (a < b ? a : b));
+    const dataFimPrevista = datas.reduce((a, b) => (a > b ? a : b));
+
+    const payload = {
+      pedidoId,
+      dataInicioPrevista,
+      dataFimPrevista,
+      tarefas: tarefasCompletas.map((t) => ({
+        tarefa_parametrizada_id: t.tarefa_id,
+        data: t.data,
+        horaInicio: t.horaInicio,
+        horaFim: t.horaFim,
+        funcionario_id: t.funcionario_id,
+        equipamento_id: t.equipamento_id || null,
+        consumiveis:
+          t.consumiveis?.map((c) => ({
+            consumivel_id: c.id,
+            quantidade_usada: c.quantidade,
+          })) || [],
+      })),
+    };
+
+    // VALIDAR NO BACKEND ANTES DE ABRIR O MODAL
+    try {
+      await api.post("/api/servicos/validar-agendamento", payload);
+
+      // Se chegou aqui, está tudo ok - abrir modal de resumo
+      setModalResumo({
+        open: true,
+        pedidoId,
+        payload,
+      });
+    } catch (err) {
+      const erroData = err.response?.data;
+
+      if (erroData?.erros && Array.isArray(erroData.erros)) {
+        const novosErros = {};
+        for (const item of erroData.erros) {
+          if (item.tarefa_id) {
+            if (!novosErros[item.tarefa_id]) {
+              novosErros[item.tarefa_id] = [];
+            }
+            novosErros[item.tarefa_id].push(item.erro);
+          }
+        }
+        setErroTarefa((prev) => ({
+          ...prev,
+          [pedidoId]: {
+            ...prev[pedidoId],
+            ...novosErros,
+          },
+        }));
+      } else if (erroData?.tarefa_id && erroData?.erro) {
+        setErroTarefa((prev) => ({
+          ...prev,
+          [pedidoId]: {
+            ...prev[pedidoId],
+            [erroData.tarefa_id]: [
+              ...(prev[pedidoId]?.[erroData.tarefa_id] || []),
+              erroData.erro,
+            ],
+          },
+        }));
+      } else {
+        alert(erroData?.erro || "Erro ao validar agendamento");
+      }
+      document
+        .querySelector(".bg-red-100")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
 
   // Função para formatar duração de forma legível
   const formatarDuracao = (horas) => {
@@ -523,7 +580,10 @@ function AdminAgendarServico() {
                               <ul className="list-disc pl-5">
                                 {pedido.servicos?.map((s) => (
                                   <li key={s.servico_parametrizado_id}>
-                                    {s.nome} – {s.quantidade} m²
+                                    {s.nome} –{" "}
+                                    {s.servico_parametrizado_id === 999
+                                      ? `${s.quantidade} horas`
+                                      : `${s.quantidade} m²`}
                                   </li>
                                 ))}
                               </ul>

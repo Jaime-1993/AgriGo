@@ -116,76 +116,155 @@ function AdminPedidosAguardamAprovacao() {
                       </div>
 
                       {isExpanded && (
-  <div className="border-t border-gray-200 p-4 bg-gray-50">
-    <div className="space-y-4">
-      {/* Dados do pedido */}
-      <div>
-        <h4 className="font-semibold text-gray-800">Cliente</h4>
-        <p>{pedido.cliente_nome}</p>
-        <p className="text-sm text-gray-600">Email: {pedido.cliente_email}</p>
-        <p className="text-sm text-gray-600">Telefone: {pedido.cliente_telefone}</p>
-      </div>
-      <div>
-        <h4 className="font-semibold text-gray-800">Serviços solicitados</h4>
-        <ul className="list-disc pl-5">
-          {pedido.servicos && pedido.servicos.map((s) => (
-            <li key={s.servico_parametrizado_id}>{s.nome} – {s.quantidade} m²</li>
-          ))}
-        </ul>
-      </div>
-      {pedido.observacoes && (
-        <div>
-          <h4 className="font-semibold text-gray-800">Observações</h4>
-          <p>{pedido.observacoes}</p>
-        </div>
-      )}
+                        <div className="border-t border-gray-200 p-4 bg-gray-50">
+                          <div className="space-y-4">
+                            {/* Dados do pedido */}
+                            <div>
+                              <h4 className="font-semibold text-gray-800">
+                                Cliente
+                              </h4>
+                              <p>{pedido.cliente_nome}</p>
+                              <p className="text-sm text-gray-600">
+                                Email: {pedido.cliente_email}
+                              </p>
+                              <p className="text-sm text-gray-600">
+                                Telefone: {pedido.cliente_telefone}
+                              </p>
+                            </div>
+                            <div>
+                              <h4 className="font-semibold text-gray-800">
+                                Serviços solicitados
+                              </h4>
+                              <ul className="list-disc pl-5">
+                                {pedido.servicos &&
+                                  pedido.servicos.map((s) => (
+                                    <li key={s.servico_parametrizado_id}>
+                                      {s.nome} – {s.quantidade} {s.servico_parametrizado_id === 999 ? "horas" : "m²"}
+                                    </li>
+                                  ))}
+                              </ul>
+                            </div>
+                            {pedido.observacoes && (
+                              <div>
+                                <h4 className="font-semibold text-gray-800">
+                                  Observações
+                                </h4>
+                                <p>{pedido.observacoes}</p>
+                              </div>
+                            )}
 
-      {/* Histórico de orçamentos */}
-      <div>
-        <h4 className="font-semibold text-gray-800 mb-2">Orçamentos</h4>
-        {pedido.versoes && pedido.versoes.length > 0 ? (
-          <div className="space-y-4">
-            {pedido.versoes.map((versao, idx) => {
-              const duracao = parseFloat(versao.duracao_estimada_horas) || 0;
-              const isRejeitado = versao.estado === "rejeitado";
-              return (
-                <div key={idx} className={`border rounded-lg p-3 ${isRejeitado ? "bg-red-50 border-red-200" : "bg-white"}`}>
-                  <h5 className="font-semibold text-gray-800">
-                    Orçamento #{versao.versao}
-                    {isRejeitado && <span className="text-red-600 text-sm ml-2">(rejeitado)</span>}
-                  </h5>
-                  <div className="mt-2 space-y-2">
-                    {versao.itens && versao.itens.map((item, i) => {
-                      const qtd = parseFloat(item.quantidade);
-                      const preco = parseFloat(item.preco_unitario);
-                      const subtotal = qtd * preco;
-                      return (
-                        <div key={i} className="border-b pb-2">
-                          <div className="font-medium">{item.nome}</div>
-                          <div className="text-sm">Quantidade: {isNaN(qtd) ? "0.00" : qtd.toFixed(2)} m²</div>
-                          <div className="text-sm">Preço unitário: {isNaN(preco) ? "0.00" : preco.toFixed(2)} €</div>
-                          <div className="text-sm font-semibold">Subtotal: {isNaN(subtotal) ? "0.00" : subtotal.toFixed(2)} €</div>
+                            {/* Histórico de orçamentos */}
+                            <div>
+                              <h4 className="font-semibold text-gray-800 mb-2">
+                                Orçamentos
+                              </h4>
+                              {pedido.versoes && pedido.versoes.length > 0 ? (
+                                <div className="space-y-4">
+                                  {pedido.versoes.map((versao, idx) => {
+                                    const duracao =
+                                      parseFloat(
+                                        versao.duracao_estimada_horas,
+                                      ) || 0;
+                                    const isRejeitado =
+                                      versao.estado === "rejeitado";
+                                    return (
+                                      <div
+                                        key={idx}
+                                        className={`border rounded-lg p-3 ${isRejeitado ? "bg-red-50 border-red-200" : "bg-white"}`}
+                                      >
+                                        <h5 className="font-semibold text-gray-800">
+                                          Orçamento #{versao.versao}
+                                          {isRejeitado && (
+                                            <span className="text-red-600 text-sm ml-2">
+                                              (rejeitado)
+                                            </span>
+                                          )}
+                                        </h5>
+                                        <div className="mt-2 space-y-2">
+                                          {versao.itens &&
+                                            versao.itens.map((item, i) => {
+                                              const qtd = parseFloat(
+                                                item.quantidade,
+                                              );
+                                              const preco = parseFloat(
+                                                item.preco_unitario,
+                                              );
+                                              const subtotal = qtd * preco;
+                                              const isServicoPersonalizado =
+                                                item.servico_parametrizado_id ===
+                                                999;
+                                              return (
+                                                <div
+                                                  key={i}
+                                                  className="border-b pb-2"
+                                                >
+                                                  <div className="font-medium">
+                                                    {item.nome}
+                                                  </div>
+                                                  <div className="text-sm">
+                                                    Quantidade:{" "}
+                                                    {isNaN(qtd)
+                                                      ? "0.00"
+                                                      : qtd.toFixed(2)}{" "}
+                                                    {isServicoPersonalizado
+                                                      ? "horas"
+                                                      : "m²"}
+                                                  </div>
+                                                  <div className="text-sm">
+                                                    Preço unitário:{" "}
+                                                    {isNaN(preco)
+                                                      ? "0.00"
+                                                      : preco.toFixed(2)}{" "}
+                                                    €
+                                                  </div>
+                                                  <div className="text-sm font-semibold">
+                                                    Subtotal:{" "}
+                                                    {isNaN(subtotal)
+                                                      ? "0.00"
+                                                      : subtotal.toFixed(
+                                                          2,
+                                                        )}{" "}
+                                                    €
+                                                  </div>
+                                                </div>
+                                              );
+                                            })}
+                                          <div className="text-lg font-bold text-right pt-2">
+                                            Total:{" "}
+                                            {versao.itens
+                                              .reduce(
+                                                (acc, item) =>
+                                                  acc +
+                                                  parseFloat(item.quantidade) *
+                                                    parseFloat(
+                                                      item.preco_unitario,
+                                                    ),
+                                                0,
+                                              )
+                                              .toFixed(2)}{" "}
+                                            €
+                                          </div>
+                                          <div className="text-sm text-gray-600">
+                                            Duração estimada:{" "}
+                                            {duracao.toFixed(2)} horas
+                                          </div>
+                                          <div className="text-xs text-gray-500">
+                                            Estado: {versao.estado}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <p className="text-gray-500">
+                                  Não há orçamentos para este pedido.
+                                </p>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      );
-                    })}
-                    <div className="text-lg font-bold text-right pt-2">
-                      Total: {versao.itens.reduce((acc, item) => acc + (parseFloat(item.quantidade) * parseFloat(item.preco_unitario)), 0).toFixed(2)} €
-                    </div>
-                    <div className="text-sm text-gray-600">Duração estimada: {duracao.toFixed(2)} horas</div>
-                    <div className="text-xs text-gray-500">Estado: {versao.estado}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="text-gray-500">Não há orçamentos para este pedido.</p>
-        )}
-      </div>
-    </div>
-  </div>
-)}
-
+                      )}
                     </div>
                   );
                 })}
