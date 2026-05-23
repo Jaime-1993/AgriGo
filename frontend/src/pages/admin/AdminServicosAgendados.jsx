@@ -12,6 +12,7 @@ function AdminServicosAgendados() {
   const [expandedId, setExpandedId] = useState(null);
   const [detalhes, setDetalhes] = useState({});
   const [carregandoDetalhe, setCarregandoDetalhe] = useState({});
+  const [anoSelecionado, setAnoSelecionado] = useState("");
 
   useEffect(() => {
     const fetchServicos = async () => {
@@ -45,6 +46,17 @@ function AdminServicosAgendados() {
       setCarregandoDetalhe((prev) => ({ ...prev, [servicoId]: false }));
     }
   };
+
+  const getAnosOpcoes = () => {
+    const anoAtual = new Date().getFullYear();
+    return [anoAtual, anoAtual + 1, anoAtual + 2];
+  };
+
+  const servicosFiltrados = servicos.filter((servico) => {
+    if (!anoSelecionado) return true;
+    const ano = new Date(servico.data_inicio_prevista).getFullYear();
+    return ano === parseInt(anoSelecionado);
+  });
 
   return (
     <div
@@ -83,17 +95,37 @@ function AdminServicosAgendados() {
                 {erro}
               </div>
             )}
+
+            {/* Filtros */}
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Ano
+              </label>
+              <select
+                value={anoSelecionado}
+                onChange={(e) => setAnoSelecionado(e.target.value)}
+                className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-32"
+              >
+                <option value="">Todos</option>
+                {getAnosOpcoes().map((ano) => (
+                  <option key={ano} value={ano}>
+                    {ano}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {carregando ? (
               <p className="text-center text-gray-500">
                 A carregar serviços...
               </p>
-            ) : servicos.length === 0 ? (
+            ) : servicosFiltrados.length === 0 ? (
               <p className="text-center text-gray-500">
                 Nenhum serviço agendado.
               </p>
             ) : (
               <div className="space-y-2">
-                {servicos.map((servico) => {
+                {servicosFiltrados.map((servico) => {
                   const isExpanded = expandedId === servico.id;
                   return (
                     <div
@@ -199,7 +231,12 @@ function AdminServicosAgendados() {
                                       </h4>
                                       <div className="space-y-1">
                                         {funcionarios.map((f) => (
-                                          <p key={f.funcionario_id} className="text-sm">{f.funcionario_nome || f.nome}</p>
+                                          <p
+                                            key={f.funcionario_id}
+                                            className="text-sm"
+                                          >
+                                            {f.funcionario_nome || f.nome}
+                                          </p>
                                         ))}
                                       </div>
                                     </div>
