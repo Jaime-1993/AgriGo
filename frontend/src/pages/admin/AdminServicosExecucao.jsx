@@ -380,46 +380,75 @@ function AdminServicosExecucao() {
                                                   </span>
                                                 </div>
 
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm mt-2">
-                                                  <p>
+                                                <div className="mt-2 space-y-2">
+                                                  {/* Duração prevista */}
+                                                  <p className="text-sm">
                                                     <span className="text-gray-500">
                                                       Duração prevista:
                                                     </span>{" "}
                                                     {tarefa.horas_previstas} h
                                                   </p>
+
+                                                  {/* Duração efectiva (se existir) */}
                                                   {tarefa.horas_efectivas && (
-                                                    <p>
+                                                    <p className="text-sm">
                                                       <span className="text-gray-500">
                                                         Duração efectiva:
                                                       </span>{" "}
                                                       {tarefa.horas_efectivas} h
                                                     </p>
                                                   )}
+
+                                                  {/* Horário e duração real */}
                                                   {registo && (
-                                                    <>
-                                                      <p>
-                                                        <span className="text-gray-500">
-                                                          Início:
-                                                        </span>{" "}
-                                                        {registo.hora_inicio?.slice(
-                                                          0,
-                                                          5,
-                                                        )}
-                                                      </p>
+                                                    <div className="flex flex-wrap gap-4 text-sm">
+                                                      {registo.hora_inicio && (
+                                                        <span>
+                                                          <span className="text-gray-500">
+                                                            Início:
+                                                          </span>{" "}
+                                                          {registo.hora_inicio.slice(
+                                                            0,
+                                                            5,
+                                                          )}
+                                                        </span>
+                                                      )}
                                                       {registo.hora_fim &&
                                                         registo.hora_inicio !==
                                                           registo.hora_fim && (
-                                                          <p>
-                                                            <span className="text-gray-500">
-                                                              Fim:
-                                                            </span>{" "}
-                                                            {registo.hora_fim?.slice(
-                                                              0,
-                                                              5,
-                                                            )}
-                                                          </p>
+                                                          <>
+                                                            <span>
+                                                              <span className="text-gray-500">
+                                                                Fim:
+                                                              </span>{" "}
+                                                              {registo.hora_fim.slice(
+                                                                0,
+                                                                5,
+                                                              )}
+                                                            </span>
+                                                            <span>
+                                                              <span className="text-gray-500">
+                                                                Total:
+                                                              </span>{" "}
+                                                              {(() => {
+                                                                const inicio =
+                                                                  new Date(
+                                                                    `1970-01-01T${registo.hora_inicio}Z`,
+                                                                  );
+                                                                const fim =
+                                                                  new Date(
+                                                                    `1970-01-01T${registo.hora_fim}Z`,
+                                                                  );
+                                                                const diffHoras =
+                                                                  (fim -
+                                                                    inicio) /
+                                                                  (1000 * 3600);
+                                                                return `${diffHoras.toFixed(2)} h`;
+                                                              })()}
+                                                            </span>
+                                                          </>
                                                         )}
-                                                    </>
+                                                    </div>
                                                   )}
                                                 </div>
 
@@ -474,7 +503,7 @@ function AdminServicosExecucao() {
                                     detalhe.anomalias.length > 0 && (
                                       <div>
                                         <h4 className="font-semibold text-gray-800 mb-2 flex items-center gap-2">
-                                          <span>⚠️ Anomalias</span>
+                                          <span>Anomalias</span>
                                         </h4>
                                         <div className="space-y-2">
                                           {detalhe.anomalias.map((anomalia) => (
