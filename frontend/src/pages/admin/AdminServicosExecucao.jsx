@@ -18,6 +18,8 @@ function AdminServicosExecucao() {
     titulo: "",
     fotos: [], // array de { url, tipo }
   });
+  const [anoSelecionado, setAnoSelecionado] = useState("");
+  const [mesSelecionado, setMesSelecionado] = useState("");
 
   useEffect(() => {
     const fetchServicos = async () => {
@@ -88,6 +90,44 @@ function AdminServicosExecucao() {
     });
   };
 
+  const getAnosOpcoes = () => {
+    const anoAtual = new Date().getFullYear();
+    return [anoAtual, anoAtual + 1, anoAtual + 2];
+  };
+
+  const getMesesOpcoes = () => {
+    return [
+      "Janeiro",
+      "Fevereiro",
+      "Março",
+      "Abril",
+      "Maio",
+      "Junho",
+      "Julho",
+      "Agosto",
+      "Setembro",
+      "Outubro",
+      "Novembro",
+      "Dezembro",
+    ];
+  };
+
+  const servicosFiltrados = servicos.filter((servico) => {
+    // Usar data_inicio_real se existir, senão usa data_inicio_prevista
+    const dataReferencia =
+      servico.data_inicio_real || servico.data_inicio_prevista;
+    if (!dataReferencia) return true;
+
+    const data = new Date(dataReferencia);
+    const ano = data.getFullYear();
+    const mes = data.getMonth();
+
+    if (anoSelecionado && ano !== parseInt(anoSelecionado)) return false;
+    if (mesSelecionado !== "" && mes !== parseInt(mesSelecionado)) return false;
+
+    return true;
+  });
+
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
@@ -125,17 +165,59 @@ function AdminServicosExecucao() {
                 {erro}
               </div>
             )}
+            <div className="flex gap-4 mb-4">
+              {/* Filtro por Mês */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Mês
+                </label>
+                <select
+                  value={mesSelecionado}
+                  onChange={(e) => setMesSelecionado(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-40"
+                >
+                  <option value="">Todos</option>
+                  {getMesesOpcoes().map((mes, index) => (
+                    <option key={index} value={index}>
+                      {mes}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filtro por Ano */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Ano
+                </label>
+                <select
+                  value={anoSelecionado}
+                  onChange={(e) => setAnoSelecionado(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-32"
+                >
+                  <option value="">Todos</option>
+                  {getAnosOpcoes().map((ano) => (
+                    <option key={ano} value={ano}>
+                      {ano}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             {carregando ? (
               <p className="text-center text-gray-500">
                 A carregar serviços...
               </p>
-            ) : servicos.length === 0 ? (
+            ) : servicosFiltrados.length === 0 ? (
               <p className="text-center text-gray-500">
-                Nenhum serviço em execução.
+                {anoSelecionado || mesSelecionado
+                  ? "Nenhum serviço em execução para o período selecionado."
+                  : "Nenhum serviço em execução."}
               </p>
             ) : (
               <div className="space-y-2">
-                {servicos.map((servico) => {
+                {servicosFiltrados.map((servico) => {
                   const isExpanded = expandedId === servico.id;
                   return (
                     <div
