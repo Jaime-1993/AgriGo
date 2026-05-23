@@ -13,6 +13,7 @@ function AdminServicosAgendados() {
   const [detalhes, setDetalhes] = useState({});
   const [carregandoDetalhe, setCarregandoDetalhe] = useState({});
   const [anoSelecionado, setAnoSelecionado] = useState("");
+  const [mesSelecionado, setMesSelecionado] = useState("");
 
   useEffect(() => {
     const fetchServicos = async () => {
@@ -53,10 +54,32 @@ function AdminServicosAgendados() {
   };
 
   const servicosFiltrados = servicos.filter((servico) => {
-    if (!anoSelecionado) return true;
-    const ano = new Date(servico.data_inicio_prevista).getFullYear();
-    return ano === parseInt(anoSelecionado);
+    const data = new Date(servico.data_inicio_prevista);
+    const ano = data.getFullYear();
+    const mes = data.getMonth();
+
+    if (anoSelecionado && ano !== parseInt(anoSelecionado)) return false;
+    if (mesSelecionado !== "" && mes !== parseInt(mesSelecionado)) return false;
+
+    return true;
   });
+
+  const getMesesOpcoes = () => {
+    return [
+      "Janeiro",
+      "Fevereiro",
+      "Março",
+      "Abril",
+      "Maio",
+      "Junho",
+      "Julho",
+      "Agosto",
+      "Setembro",
+      "Outubro",
+      "Novembro",
+      "Dezembro",
+    ];
+  };
 
   return (
     <div
@@ -96,23 +119,46 @@ function AdminServicosAgendados() {
               </div>
             )}
 
-            {/* Filtros */}
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Ano
-              </label>
-              <select
-                value={anoSelecionado}
-                onChange={(e) => setAnoSelecionado(e.target.value)}
-                className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-32"
-              >
-                <option value="">Todos</option>
-                {getAnosOpcoes().map((ano) => (
-                  <option key={ano} value={ano}>
-                    {ano}
-                  </option>
-                ))}
-              </select>
+            <div className="flex gap-4 mb-4">
+              {/* Filtro por Mês */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Mês
+                </label>
+                <select
+                  value={mesSelecionado}
+                  onChange={(e) => setMesSelecionado(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-40"
+                >
+                  <option value="">Todos</option>
+                  {getMesesOpcoes().map((mes, index) => (
+                    <option key={index} value={index}>
+                      {" "}
+                      {/* value = index (número) */}
+                      {mes}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filtro por Ano */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Ano
+                </label>
+                <select
+                  value={anoSelecionado}
+                  onChange={(e) => setAnoSelecionado(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-32"
+                >
+                  <option value="">Todos</option>
+                  {getAnosOpcoes().map((ano) => (
+                    <option key={ano} value={ano}>
+                      {ano}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {carregando ? (
