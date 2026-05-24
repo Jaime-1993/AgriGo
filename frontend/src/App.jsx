@@ -36,6 +36,7 @@ import ConsumiveisMovimentos from "./pages/admin/consumiveis/ConsumiveisMoviment
 import ConsumiveisGerir from "./pages/admin/consumiveis/ConsumiveisGerir";
 import AdminCatalogosAvaliacoes from "./pages/admin/AdminCatalogosAvaliacoes";
 import AdminFuncionarios from "./pages/admin/AdminFuncionarios";
+import AdminRelatorios from "./pages/admin/AdminRelatorios";
 
 // (Outras páginas serão importadas mais tarde)
 // import Registo from './pages/Registo';
@@ -296,6 +297,17 @@ function App() {
             loginPath="/login-staff"
           >
             <AdminFuncionarios />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/administrador/relatorios"
+        element={
+          <PrivateRoute
+            allowedProfiles={["administrador"]}
+            loginPath="/login-staff"
+          >
+            <AdminRelatorios />
           </PrivateRoute>
         }
       />

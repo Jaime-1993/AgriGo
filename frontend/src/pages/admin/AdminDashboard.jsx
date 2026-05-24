@@ -180,7 +180,10 @@ function AdminDashboard() {
                       Gestão de colaboradores
                     </p>
                   </button>
-                  <button className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition">
+                  <button
+                    onClick={() => navigate("/administrador/relatorios")}
+                    className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition"
+                  >
                     <h4 className="font-bold text-gray-800">Relatórios</h4>
                     <p className="text-sm text-gray-600">
                       Análises e estatísticas
