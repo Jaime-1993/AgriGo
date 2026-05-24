@@ -27,6 +27,15 @@ function AdminCatalogosServicos() {
   });
   const [todasTarefas, setTodasTarefas] = useState([]);
   const [tarefasSelecionadas, setTarefasSelecionadas] = useState({});
+  const [modalNovoServico, setModalNovoServico] = useState({
+    open: false,
+  });
+  const [novoServicoForm, setNovoServicoForm] = useState({
+    nome: "",
+    descricao: "",
+  });
+  const [novoServicoTarefas, setNovoServicoTarefas] = useState({});
+  const [carregandoCriacao, setCarregandoCriacao] = useState(false);
 
   // FUNÇÃO AUXILIAR (movida para cima)
   const buscarTarefasDoServico = async (servicoId) => {
@@ -41,6 +50,16 @@ function AdminCatalogosServicos() {
       return [];
     } finally {
       setCarregandoTarefas((prev) => ({ ...prev, [servicoId]: false }));
+    }
+  };
+
+  const buscarTodasTarefas = async () => {
+    try {
+      const res = await api.get("/api/admin/tarefas-param");
+      setTodasTarefas(res.data);
+    } catch (err) {
+      console.error(err);
+      showToastGlobal("Erro ao carregar tarefas", "error");
     }
   };
 
@@ -67,10 +86,15 @@ function AdminCatalogosServicos() {
           a.nome.localeCompare(b.nome),
         );
         setServicos(servicosOrdenados);
+
+        // Carregar tarefas de cada serviço
         const promises = servicosOrdenados.map((servico) =>
           buscarTarefasDoServico(servico.id),
         );
         await Promise.all(promises);
+
+        // Carregar todas as tarefas para o modal de novo serviço
+        await buscarTodasTarefas();
       } catch (err) {
         console.error(err);
         setErro("Erro ao carregar serviços");
@@ -244,16 +268,6 @@ function AdminCatalogosServicos() {
     }
   };
 
-  const buscarTodasTarefas = async () => {
-    try {
-      const res = await api.get("/api/admin/tarefas-param");
-      setTodasTarefas(res.data);
-    } catch (err) {
-      console.error(err);
-      showToastGlobal("Erro ao carregar tarefas", "error");
-    }
-  };
-
   const toggleSelecionarTarefa = (tarefaId) => {
     setTarefasSelecionadas((prev) => ({
       ...prev,
@@ -293,6 +307,80 @@ function AdminCatalogosServicos() {
     // Fechar modal e limpar seleções
     setModalAdicionarTarefa({ open: false, servicoId: null, servicoNome: "" });
     setTarefasSelecionadas({});
+  };
+
+  const toggleNovoServicoTarefa = (tarefaId) => {
+    setNovoServicoTarefas((prev) => ({
+      ...prev,
+      [tarefaId]: !prev[tarefaId],
+    }));
+  };
+
+  const criarNovoServico = async () => {
+    // Validação: nome obrigatório
+    if (!novoServicoForm.nome.trim()) {
+      showToastGlobal("O nome do serviço é obrigatório.", "error");
+      return;
+    }
+
+    // Validação: pelo menos uma tarefa selecionada
+    const idsSelecionados = Object.keys(novoServicoTarefas).filter(
+      (id) => novoServicoTarefas[id] === true,
+    );
+
+    if (idsSelecionados.length === 0) {
+      showToastGlobal(
+        "Selecione pelo menos uma tarefa para o serviço.",
+        "error",
+      );
+      return;
+    }
+
+    setCarregandoCriacao(true);
+
+    try {
+      // 1. Criar o serviço
+      const servicoRes = await api.post("/api/admin/servicos-param", {
+        nome: novoServicoForm.nome,
+        descricao: novoServicoForm.descricao || null,
+      });
+      const novoServicoId = servicoRes.data.id;
+
+      // 2. Adicionar as associações com as tarefas
+      for (const tarefaId of idsSelecionados) {
+        await api.post("/api/admin/servico-param-tarefas", {
+          servicoParametrizadoId: novoServicoId,
+          tarefaParametrizadaId: parseInt(tarefaId),
+          quantidadeNecessaria: 1,
+        });
+      }
+
+      // 3. Fechar modal
+      setModalNovoServico({ open: false });
+      setNovoServicoForm({ nome: "", descricao: "" });
+      setNovoServicoTarefas({});
+
+      // 4. Recarregar lista de serviços
+      const res = await api.get("/api/admin/servicos-param");
+      const servicosFiltrados = res.data.filter((s) => s.id !== 999);
+      const servicosOrdenados = servicosFiltrados.sort((a, b) =>
+        a.nome.localeCompare(b.nome),
+      );
+      setServicos(servicosOrdenados);
+
+      // 5. Carregar tarefas para o novo serviço
+      await buscarTarefasDoServico(novoServicoId);
+
+      showToastGlobal("Serviço criado com sucesso!", "success");
+    } catch (err) {
+      console.error(err);
+      showToastGlobal(
+        err.response?.data?.erro || "Erro ao criar serviço",
+        "error",
+      );
+    } finally {
+      setCarregandoCriacao(false);
+    }
   };
 
   return (
@@ -335,7 +423,14 @@ function AdminCatalogosServicos() {
               ← Voltar
             </button>
             <div className="flex gap-2">
-              <button className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg text-sm">
+              <button
+                onClick={() => {
+                  setNovoServicoForm({ nome: "", descricao: "" });
+                  setNovoServicoTarefas({});
+                  setModalNovoServico({ open: true });
+                }}
+                className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg text-sm"
+              >
                 + Novo Serviço
               </button>
               <button className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg text-sm">
@@ -673,6 +768,124 @@ function AdminCatalogosServicos() {
                       className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
                     >
                       Adicionar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {/* Modal Novo Serviço */}
+            {modalNovoServico.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                <div className="bg-white rounded-xl max-w-lg w-full p-6 max-h-[90vh] overflow-auto">
+                  <h3 className="text-xl font-bold mb-4">Novo Serviço</h3>
+
+                  {/* Toast dentro do modal */}
+                  {toastGlobal.message && (
+                    <div
+                      className={`mb-4 p-3 rounded text-sm ${toastGlobal.type === "success" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+                    >
+                      {toastGlobal.message}
+                    </div>
+                  )}
+
+                  <div className="space-y-4">
+                    {/* Nome do serviço */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Nome do serviço *
+                      </label>
+                      <input
+                        type="text"
+                        value={novoServicoForm.nome}
+                        onChange={(e) =>
+                          setNovoServicoForm({
+                            ...novoServicoForm,
+                            nome: e.target.value,
+                          })
+                        }
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                        placeholder="Ex: Limpeza de terreno"
+                      />
+                    </div>
+
+                    {/* Descrição */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Descrição
+                      </label>
+                      <textarea
+                        value={novoServicoForm.descricao}
+                        onChange={(e) =>
+                          setNovoServicoForm({
+                            ...novoServicoForm,
+                            descricao: e.target.value,
+                          })
+                        }
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                        rows="2"
+                        placeholder="Descrição do serviço"
+                      />
+                    </div>
+
+                    {/* Tarefas */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Tarefas associadas *
+                      </label>
+                      <div className="space-y-2 max-h-60 overflow-auto border rounded-lg p-2">
+                        {todasTarefas
+                          .filter((t) => t.id !== 999)
+                          .map((tarefa) => (
+                            <div
+                              key={tarefa.id}
+                              className="flex items-center gap-3 p-2 border rounded"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={novoServicoTarefas[tarefa.id] || false}
+                                onChange={() =>
+                                  toggleNovoServicoTarefa(tarefa.id)
+                                }
+                                className="h-4 w-4"
+                              />
+                              <div className="flex-1">
+                                <p className="font-medium">{tarefa.nome}</p>
+                                {tarefa.descricao && (
+                                  <p className="text-xs text-gray-500">
+                                    {tarefa.descricao}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="text-right text-xs text-gray-400">
+                                <p>{tarefa.duracao_estimada_horas} h/m²</p>
+                                <p>{tarefa.custo_estimado} €/m²</p>
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                      <p className="text-xs text-gray-500 mt-1">
+                        Selecione pelo menos uma tarefa.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 mt-6">
+                    <button
+                      onClick={() => {
+                        setModalNovoServico({ open: false });
+                        setNovoServicoForm({ nome: "", descricao: "" });
+                        setNovoServicoTarefas({});
+                      }}
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={criarNovoServico}
+                      disabled={carregandoCriacao}
+                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900 disabled:opacity-50"
+                    >
+                      {carregandoCriacao ? "A criar..." : "Criar Serviço"}
                     </button>
                   </div>
                 </div>
