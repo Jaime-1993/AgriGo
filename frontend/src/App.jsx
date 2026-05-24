@@ -28,6 +28,7 @@ import AdminServicosAgendados from "./pages/admin/AdminServicosAgendados";
 import AdminServicosExecucao from "./pages/admin/AdminServicosExecucao";
 import AdminCatalogos from "./pages/admin/AdminCatalogos";
 import AdminCatalogosServicos from "./pages/admin/AdminCatalogosServicos";
+import AdminCatalogosEquipamentos from "./pages/admin/AdminCatalogosEquipamentos";
 
 // (Outras páginas serão importadas mais tarde)
 // import Registo from './pages/Registo';
@@ -200,6 +201,17 @@ function App() {
             loginPath="/login-staff"
           >
             <AdminCatalogosServicos />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/administrador/catalogos/equipamentos"
+        element={
+          <PrivateRoute
+            allowedProfiles={["administrador"]}
+            loginPath="/login-staff"
+          >
+            <AdminCatalogosEquipamentos />
           </PrivateRoute>
         }
       />
