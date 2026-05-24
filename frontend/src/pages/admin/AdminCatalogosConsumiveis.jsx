@@ -38,51 +38,62 @@ function AdminCatalogosConsumiveis() {
             </button>
           </div>
 
-          {/* Conteúdo principal - 3 botões */}
+          {/* Conteúdo principal - 4 botões */}
           <div className="p-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Botão Rececionar Encomenda */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <button
                 onClick={() =>
                   navigate("/administrador/catalogos/consumiveis/rececionar")
                 }
-                className="bg-green-100 hover:bg-green-200 rounded-xl shadow p-6 text-center transition w-full"
+                className="bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition w-full"
               >
-                <h3 className="text-xl font-bold text-green-800 mb-2">
+                <h4 className="text-xl font-bold text-green-800">
                   Rececionar Encomenda
-                </h3>
-                <p className="text-green-700 text-sm">
+                </h4>
+                <p className="text-green-700">
                   Adicionar vários produtos de uma vez com fatura
                 </p>
               </button>
 
-              {/* Botão Acertar Stock */}
               <button
                 onClick={() =>
                   navigate("/administrador/catalogos/consumiveis/acertar")
                 }
-                className="bg-green-100 hover:bg-green-200 rounded-xl shadow p-6 text-center transition w-full"
+                className="bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition w-full"
               >
-                <h3 className="text-xl font-bold text-green-800 mb-2">
+                <h4 className="text-xl font-bold text-green-800">
                   Acertar Stock
-                </h3>
-                <p className="text-green-700 text-sm">
+                </h4>
+                <p className="text-green-700">
                   Corrigir stock de um único produto (quebra/sobra)
                 </p>
               </button>
 
-              {/* Botão Consultar Movimentos */}
               <button
                 onClick={() =>
                   navigate("/administrador/catalogos/consumiveis/movimentos")
                 }
-                className="bg-green-100 hover:bg-green-200 rounded-xl shadow p-6 text-center transition w-full"
+                className="bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition w-full"
               >
-                <h3 className="text-xl font-bold text-green-800 mb-2">
+                <h4 className="text-xl font-bold text-green-800">
                   Consultar Movimentos
-                </h3>
-                <p className="text-green-700 text-sm">
+                </h4>
+                <p className="text-green-700">
                   Ver histórico de stock por produto
+                </p>
+              </button>
+
+              <button
+                onClick={() =>
+                  navigate("/administrador/catalogos/consumiveis/gerir")
+                }
+                className="bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition w-full"
+              >
+                <h4 className="text-xl font-bold text-green-800">
+                  Gerir Produtos
+                </h4>
+                <p className="text-green-700">
+                  Adicionar, editar ou eliminar produtos
                 </p>
               </button>
             </div>
