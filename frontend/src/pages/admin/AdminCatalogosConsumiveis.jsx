@@ -57,14 +57,19 @@ function AdminCatalogosConsumiveis() {
               </button>
 
               {/* Botão Acertar Stock */}
-              <div className="bg-green-100 hover:bg-green-200 rounded-xl shadow p-6 text-center transition cursor-pointer">
+              <button
+                onClick={() =>
+                  navigate("/administrador/catalogos/consumiveis/acertar")
+                }
+                className="bg-green-100 hover:bg-green-200 rounded-xl shadow p-6 text-center transition w-full"
+              >
                 <h3 className="text-xl font-bold text-green-800 mb-2">
                   Acertar Stock
                 </h3>
                 <p className="text-green-700 text-sm">
                   Corrigir stock de um único produto (quebra/sobra)
                 </p>
-              </div>
+              </button>
 
               {/* Botão Consultar Movimentos */}
               <div className="bg-green-100 hover:bg-green-200 rounded-xl shadow p-6 text-center transition cursor-pointer">

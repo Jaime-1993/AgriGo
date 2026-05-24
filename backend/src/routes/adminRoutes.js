@@ -731,18 +731,22 @@ router.delete("/consumiveis/:id", async (req, res) => {
 });
 
 // 3.2.10.7. Movimentos de stock
-// POST /api/admin/movimentos-stock - registar entrada (compra)
+// POST /api/admin/movimentos-stock - registar movimento (entrada ou saída)
 router.post("/movimentos-stock", async (req, res) => {
   const { consumivelId, quantidade, custoUnitario, observacao } = req.body;
-  if (!consumivelId || !quantidade || !custoUnitario) {
+
+  // Validações básicas
+  if (!consumivelId || quantidade === undefined || quantidade === 0) {
     return res.status(400).json({
-      erro: "consumivelId, quantidade e custoUnitario são obrigatórios",
+      erro: "consumivelId e quantidade (diferente de zero) são obrigatórios",
     });
   }
-  if (quantidade <= 0 || custoUnitario <= 0) {
-    return res
-      .status(400)
-      .json({ erro: "Quantidade e custo unitário devem ser positivos" });
+
+  // Para entradas (quantidade > 0), custoUnitario é obrigatório
+  if (quantidade > 0 && (!custoUnitario || custoUnitario <= 0)) {
+    return res.status(400).json({
+      erro: "Para entradas, custo unitário deve ser positivo",
+    });
   }
 
   const client = await db.connect();
@@ -758,28 +762,48 @@ router.post("/movimentos-stock", async (req, res) => {
 
     await client.query("BEGIN");
 
-    // Inserir movimento de stock (entrada)
+    // Determinar o tipo do movimento
+    const tipo = quantidade > 0 ? "entrada" : "saída";
+    const quantidadeAbs = Math.abs(quantidade);
+
+    // Inserir movimento de stock
     const movimento = await client.query(
       `INSERT INTO movimento_stock (consumivel_id, tipo, quantidade, custo_unitario, observacao)
-       VALUES ($1, 'entrada', $2, $3, $4) RETURNING *`,
-      [consumivelId, quantidade, custoUnitario, observacao || null],
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [
+        consumivelId,
+        tipo,
+        quantidadeAbs,
+        custoUnitario || null,
+        observacao || null,
+      ],
     );
 
     // Actualizar quantidade_stock e custo_unitario do consumível
-    await client.query(
-      `UPDATE consumivel
-       SET quantidade_stock = quantidade_stock + $1,
-           custo_unitario = $2
-       WHERE id = $3`,
-      [quantidade, custoUnitario, consumivelId],
-    );
+    // Para saídas (quantidade negativa), custo_unitario não é atualizado
+    if (quantidade > 0) {
+      await client.query(
+        `UPDATE consumivel
+         SET quantidade_stock = quantidade_stock + $1,
+             custo_unitario = $2
+         WHERE id = $3`,
+        [quantidade, custoUnitario, consumivelId],
+      );
+    } else {
+      await client.query(
+        `UPDATE consumivel
+         SET quantidade_stock = quantidade_stock + $1
+         WHERE id = $2`,
+        [quantidade, consumivelId],
+      );
+    }
 
     await client.query("COMMIT");
     res.status(201).json(movimento.rows[0]);
   } catch (err) {
     await client.query("ROLLBACK");
     console.error(err);
-    res.status(500).json({ erro: "Erro ao registar entrada de stock" });
+    res.status(500).json({ erro: "Erro ao registar movimento de stock" });
   } finally {
     client.release();
   }
