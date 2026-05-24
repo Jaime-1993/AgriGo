@@ -36,6 +36,14 @@ function AdminCatalogosServicos() {
   });
   const [novoServicoTarefas, setNovoServicoTarefas] = useState({});
   const [carregandoCriacao, setCarregandoCriacao] = useState(false);
+  const [modalTarefas, setModalTarefas] = useState({
+    open: false,
+  });
+  const [listaTarefas, setListaTarefas] = useState([]);
+  const [editandoTarefaId, setEditandoTarefaId] = useState(null);
+  const [tarefaEditando, setTarefaEditando] = useState(null);
+  const [carregandoTarefasModal, setCarregandoTarefasModal] = useState(false);
+  const [toastTarefas, setToastTarefas] = useState({ message: "", type: "" });
 
   // FUNÇÃO AUXILIAR (movida para cima)
   const buscarTarefasDoServico = async (servicoId) => {
@@ -383,6 +391,123 @@ function AdminCatalogosServicos() {
     }
   };
 
+  const showToastTarefas = (message, type = "success") => {
+    setToastTarefas({ message, type });
+    setTimeout(() => setToastTarefas({ message: "", type: "" }), 3000);
+  };
+
+  const buscarTarefasParaModal = async () => {
+    setCarregandoTarefasModal(true);
+    try {
+      const res = await api.get("/api/admin/tarefas-param");
+      setListaTarefas(res.data);
+    } catch (err) {
+      console.error(err);
+      showToastTarefas("Erro ao carregar tarefas", "error");
+    } finally {
+      setCarregandoTarefasModal(false);
+    }
+  };
+
+  const iniciarEdicaoTarefa = (tarefa) => {
+    setEditandoTarefaId(tarefa.id);
+    setTarefaEditando({
+      id: tarefa.id,
+      nome: tarefa.nome,
+      descricao: tarefa.descricao || "",
+      duracao_estimada_horas: tarefa.duracao_estimada_horas,
+      custo_estimado: tarefa.custo_estimado,
+    });
+  };
+
+  const cancelarEdicaoTarefa = () => {
+    setEditandoTarefaId(null);
+    setTarefaEditando(null);
+  };
+
+  const guardarTarefa = async () => {
+    if (!tarefaEditando.nome.trim()) {
+      showToastTarefas("O nome da tarefa é obrigatório.", "error");
+      return;
+    }
+
+    try {
+      await api.put(`/api/admin/tarefas-param/${tarefaEditando.id}`, {
+        nome: tarefaEditando.nome,
+        descricao: tarefaEditando.descricao,
+        duracao_estimada_horas: tarefaEditando.duracao_estimada_horas,
+        custo_estimado: tarefaEditando.custo_estimado,
+      });
+
+      await buscarTarefasParaModal();
+      setEditandoTarefaId(null);
+      setTarefaEditando(null);
+      showToastTarefas("Tarefa atualizada com sucesso!", "success");
+    } catch (err) {
+      console.error(err);
+      showToastTarefas(
+        err.response?.data?.erro || "Erro ao guardar tarefa",
+        "error",
+      );
+    }
+  };
+
+  const eliminarTarefa = async (tarefaId, tarefaNome) => {
+    try {
+      await api.delete(`/api/admin/tarefas-param/${tarefaId}`);
+      await buscarTarefasParaModal();
+      showToastTarefas("Tarefa eliminada com sucesso!", "success");
+    } catch (err) {
+      console.error(err);
+      showToastTarefas(
+        err.response?.data?.erro || "Erro ao eliminar tarefa",
+        "error",
+      );
+    }
+  };
+
+  const [modalNovaTarefa, setModalNovaTarefa] = useState({
+    open: false,
+  });
+  const [novaTarefaForm, setNovaTarefaForm] = useState({
+    nome: "",
+    descricao: "",
+    duracao_estimada_horas: "",
+    custo_estimado: "",
+  });
+
+  const criarNovaTarefa = async () => {
+    if (!novaTarefaForm.nome.trim()) {
+      showToastTarefas("O nome da tarefa é obrigatório.", "error");
+      return;
+    }
+
+    try {
+      await api.post("/api/admin/tarefas-param", {
+        nome: novaTarefaForm.nome,
+        descricao: novaTarefaForm.descricao || null,
+        duracao_estimada_horas: novaTarefaForm.duracao_estimada_horas || 0,
+        custo_estimado: novaTarefaForm.custo_estimado || 0,
+      });
+
+      setModalNovaTarefa({ open: false });
+      setNovaTarefaForm({
+        nome: "",
+        descricao: "",
+        duracao_estimada_horas: "",
+        custo_estimado: "",
+      });
+      await buscarTarefasParaModal();
+      showToastTarefas("Tarefa criada com sucesso!", "success");
+    } catch (err) {
+      console.error(err);
+      showToastTarefas(
+        err.response?.data?.erro || "Erro ao criar tarefa",
+        "error",
+      );
+    }
+  };
+
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
@@ -433,7 +558,13 @@ function AdminCatalogosServicos() {
               >
                 + Novo Serviço
               </button>
-              <button className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg text-sm">
+              <button
+                onClick={async () => {
+                  await buscarTarefasParaModal();
+                  setModalTarefas({ open: true });
+                }}
+                className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg text-sm"
+              >
                 Editar Tarefas
               </button>
             </div>
@@ -886,6 +1017,311 @@ function AdminCatalogosServicos() {
                       className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900 disabled:opacity-50"
                     >
                       {carregandoCriacao ? "A criar..." : "Criar Serviço"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modal Editar Tarefas */}
+            {modalTarefas.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] flex flex-col">
+                  {/* Cabeçalho fixo */}
+                  <div className="p-6 pb-0">
+                    <div className="flex justify-between items-center mb-4">
+                      <h3 className="text-xl font-bold">Gerir Tarefas</h3>
+                      <button
+                        onClick={() => setModalNovaTarefa({ open: true })}
+                        className="bg-green-800 hover:bg-green-900 text-white px-3 py-1 rounded-lg text-sm"
+                      >
+                        + Nova Tarefa
+                      </button>
+                    </div>
+
+                    {toastTarefas.message && (
+                      <div
+                        className={`mb-4 p-3 rounded text-sm ${toastTarefas.type === "success" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+                      >
+                        {toastTarefas.message}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Lista de tarefas com scroll */}
+                  <div className="flex-1 overflow-auto px-6 pb-2">
+                    {carregandoTarefasModal ? (
+                      <p className="text-center text-gray-500">
+                        A carregar tarefas...
+                      </p>
+                    ) : listaTarefas.length === 0 ? (
+                      <p className="text-center text-gray-500">
+                        Nenhuma tarefa encontrada.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {listaTarefas
+                          .filter((t) => t.id !== 999)
+                          .map((tarefa) => (
+                            <div
+                              key={tarefa.id}
+                              className="border rounded-lg p-3 bg-gray-50"
+                            >
+                              {editandoTarefaId === tarefa.id ? (
+                                // Modo edição
+                                <div className="space-y-3">
+                                  <div>
+                                    <label className="block text-xs text-gray-500 mb-1">
+                                      Nome
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={tarefaEditando?.nome || ""}
+                                      onChange={(e) =>
+                                        setTarefaEditando({
+                                          ...tarefaEditando,
+                                          nome: e.target.value,
+                                        })
+                                      }
+                                      className="w-full border rounded px-2 py-1 text-sm"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-xs text-gray-500 mb-1">
+                                      Descrição
+                                    </label>
+                                    <textarea
+                                      value={tarefaEditando?.descricao || ""}
+                                      onChange={(e) =>
+                                        setTarefaEditando({
+                                          ...tarefaEditando,
+                                          descricao: e.target.value,
+                                        })
+                                      }
+                                      className="w-full border rounded px-2 py-1 text-sm"
+                                      rows="2"
+                                    />
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="block text-xs text-gray-500 mb-1">
+                                        Duração (h/m²)
+                                      </label>
+                                      <input
+                                        type="number"
+                                        step="0.0001"
+                                        value={
+                                          tarefaEditando?.duracao_estimada_horas ||
+                                          ""
+                                        }
+                                        onChange={(e) =>
+                                          setTarefaEditando({
+                                            ...tarefaEditando,
+                                            duracao_estimada_horas: parseFloat(
+                                              e.target.value,
+                                            ),
+                                          })
+                                        }
+                                        className="w-full border rounded px-2 py-1 text-sm"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="block text-xs text-gray-500 mb-1">
+                                        Custo (€/m²)
+                                      </label>
+                                      <input
+                                        type="number"
+                                        step="0.01"
+                                        value={
+                                          tarefaEditando?.custo_estimado || ""
+                                        }
+                                        onChange={(e) =>
+                                          setTarefaEditando({
+                                            ...tarefaEditando,
+                                            custo_estimado: parseFloat(
+                                              e.target.value,
+                                            ),
+                                          })
+                                        }
+                                        className="w-full border rounded px-2 py-1 text-sm"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex justify-end gap-2 mt-2">
+                                    <button
+                                      onClick={cancelarEdicaoTarefa}
+                                      className="px-3 py-1 border rounded text-sm"
+                                    >
+                                      Cancelar
+                                    </button>
+                                    <button
+                                      onClick={guardarTarefa}
+                                      className="px-3 py-1 bg-green-800 text-white rounded text-sm"
+                                    >
+                                      Guardar
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                // Modo visual
+                                <div>
+                                  <div className="flex justify-between items-start">
+                                    <div>
+                                      <p className="font-semibold">
+                                        {tarefa.nome}
+                                      </p>
+                                      {tarefa.descricao && (
+                                        <p className="text-xs text-gray-500 mt-0.5">
+                                          {tarefa.descricao}
+                                        </p>
+                                      )}
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <button
+                                        onClick={() =>
+                                          iniciarEdicaoTarefa(tarefa)
+                                        }
+                                        className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded-lg text-sm"
+                                      >
+                                        Editar
+                                      </button>
+                                      <button
+                                        onClick={() =>
+                                          eliminarTarefa(tarefa.id, tarefa.nome)
+                                        }
+                                        className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-lg text-sm"
+                                      >
+                                        Eliminar
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="mt-2 text-xs text-gray-500">
+                                    Duração: {tarefa.duracao_estimada_horas}{" "}
+                                    h/m² | Custo: {tarefa.custo_estimado} €/m²
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Botão Fechar fixo */}
+                  <div className="p-6 pt-4 border-t">
+                    <div className="flex justify-end">
+                      <button
+                        onClick={() => setModalTarefas({ open: false })}
+                        className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                      >
+                        Fechar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modal Nova Tarefa */}
+            {modalNovaTarefa.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+                <div className="bg-white rounded-xl max-w-md w-full p-6">
+                  <h3 className="text-xl font-bold mb-4">Nova Tarefa</h3>
+
+                  <div className="space-y-4">
+                    {/* Nome da tarefa */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Nome da tarefa *
+                      </label>
+                      <input
+                        type="text"
+                        value={novaTarefaForm.nome}
+                        onChange={(e) =>
+                          setNovaTarefaForm({
+                            ...novaTarefaForm,
+                            nome: e.target.value,
+                          })
+                        }
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                        placeholder="Ex: Roçagem"
+                      />
+                    </div>
+
+                    {/* Descrição */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Descrição
+                      </label>
+                      <textarea
+                        value={novaTarefaForm.descricao}
+                        onChange={(e) =>
+                          setNovaTarefaForm({
+                            ...novaTarefaForm,
+                            descricao: e.target.value,
+                          })
+                        }
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                        rows="2"
+                        placeholder="Descrição detalhada da tarefa"
+                      />
+                    </div>
+
+                    {/* Duração e Custo */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Duração (h/m²)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.0001"
+                          value={novaTarefaForm.duracao_estimada_horas}
+                          onChange={(e) =>
+                            setNovaTarefaForm({
+                              ...novaTarefaForm,
+                              duracao_estimada_horas: parseFloat(
+                                e.target.value,
+                              ),
+                            })
+                          }
+                          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                          placeholder="0.0000"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Custo (€/m²)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={novaTarefaForm.custo_estimado}
+                          onChange={(e) =>
+                            setNovaTarefaForm({
+                              ...novaTarefaForm,
+                              custo_estimado: parseFloat(e.target.value),
+                            })
+                          }
+                          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                          placeholder="0.00"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 mt-6">
+                    <button
+                      onClick={() => setModalNovaTarefa({ open: false })}
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={criarNovaTarefa}
+                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                    >
+                      Criar Tarefa
                     </button>
                   </div>
                 </div>
