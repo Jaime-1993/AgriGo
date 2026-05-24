@@ -42,14 +42,19 @@ function AdminCatalogosConsumiveis() {
           <div className="p-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Botão Rececionar Encomenda */}
-              <div className="bg-green-100 hover:bg-green-200 rounded-xl shadow p-6 text-center transition cursor-pointer">
+              <button
+                onClick={() =>
+                  navigate("/administrador/catalogos/consumiveis/rececionar")
+                }
+                className="bg-green-100 hover:bg-green-200 rounded-xl shadow p-6 text-center transition w-full"
+              >
                 <h3 className="text-xl font-bold text-green-800 mb-2">
                   Rececionar Encomenda
                 </h3>
                 <p className="text-green-700 text-sm">
                   Adicionar vários produtos de uma vez com fatura
                 </p>
-              </div>
+              </button>
 
               {/* Botão Acertar Stock */}
               <div className="bg-green-100 hover:bg-green-200 rounded-xl shadow p-6 text-center transition cursor-pointer">

@@ -639,6 +639,26 @@ router.post("/consumiveis", async (req, res) => {
   }
 });
 
+// GET /api/admin/consumiveis/:id - obter um consumível específico
+router.get("/consumiveis/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) {
+    return res.status(400).json({ erro: "ID inválido" });
+  }
+  try {
+    const result = await db.query("SELECT * FROM consumivel WHERE id = $1", [
+      id,
+    ]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erro: "Consumível não encontrado" });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao obter consumível" });
+  }
+});
+
 // PUT /api/admin/consumiveis/:id - editar
 router.put("/consumiveis/:id", async (req, res) => {
   const id = parseInt(req.params.id);
