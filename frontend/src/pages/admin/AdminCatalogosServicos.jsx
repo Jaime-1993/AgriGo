@@ -8,7 +8,6 @@ function AdminCatalogosServicos() {
   const navigate = useNavigate();
   const [servicos, setServicos] = useState([]);
   const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState(""); // se quiseres manter
   const [expandedId, setExpandedId] = useState(null);
   const [tarefasPorServico, setTarefasPorServico] = useState({});
   const [carregandoTarefas, setCarregandoTarefas] = useState({});
@@ -86,6 +85,31 @@ function AdminCatalogosServicos() {
 
   // useEffect (agora buscarTarefasDoServico já está definida)
   useEffect(() => {
+    const buscarTarefasDoServico = async (servicoId) => {
+      if (tarefasPorServico[servicoId]) return tarefasPorServico[servicoId];
+      setCarregandoTarefas((prev) => ({ ...prev, [servicoId]: true }));
+      try {
+        const res = await api.get(`/api/servicos-param/${servicoId}/tarefas`);
+        setTarefasPorServico((prev) => ({ ...prev, [servicoId]: res.data }));
+        return res.data;
+      } catch (err) {
+        console.error(err);
+        return [];
+      } finally {
+        setCarregandoTarefas((prev) => ({ ...prev, [servicoId]: false }));
+      }
+    };
+
+    const buscarTodasTarefas = async () => {
+      try {
+        const res = await api.get("/api/admin/tarefas-param");
+        setTodasTarefas(res.data);
+      } catch (err) {
+        console.error(err);
+        showToastGlobal("Erro ao carregar tarefas", "error");
+      }
+    };
+
     const fetchServicos = async () => {
       try {
         const res = await api.get("/api/admin/servicos-param");
@@ -95,22 +119,20 @@ function AdminCatalogosServicos() {
         );
         setServicos(servicosOrdenados);
 
-        // Carregar tarefas de cada serviço
         const promises = servicosOrdenados.map((servico) =>
           buscarTarefasDoServico(servico.id),
         );
         await Promise.all(promises);
-
-        // Carregar todas as tarefas para o modal de novo serviço
         await buscarTodasTarefas();
       } catch (err) {
         console.error(err);
-        setErro("Erro ao carregar serviços");
       } finally {
         setCarregando(false);
       }
     };
+
     fetchServicos();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const iniciarEdicao = async (servico) => {
@@ -452,7 +474,7 @@ function AdminCatalogosServicos() {
     }
   };
 
-  const eliminarTarefa = async (tarefaId, tarefaNome) => {
+  const eliminarTarefa = async (tarefaId) => {
     try {
       await api.delete(`/api/admin/tarefas-param/${tarefaId}`);
       await buscarTarefasParaModal();
