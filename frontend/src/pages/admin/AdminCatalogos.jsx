@@ -65,14 +65,17 @@ function AdminCatalogos() {
                   Gerir equipamentos e seus estados
                 </p>
               </button>
-              <div className="bg-green-100 p-6 rounded-xl shadow text-center">
+              <button
+                onClick={() => navigate("/administrador/catalogos/consumiveis")}
+                className="bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition w-full"
+              >
                 <h4 className="text-xl font-bold text-green-800">
                   Consumíveis
                 </h4>
                 <p className="text-green-700">
                   Gerir stock, movimentos e consumíveis
                 </p>
-              </div>
+              </button>
               <div className="bg-green-100 p-6 rounded-xl shadow text-center">
                 <h4 className="text-xl font-bold text-green-800">Avaliações</h4>
                 <p className="text-green-700">
