@@ -162,7 +162,10 @@ function AdminDashboard() {
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
-                  <button className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition">
+                  <button
+                    onClick={() => navigate("/administrador/catalogos")}
+                    className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition"
+                  >
                     <h4 className="font-bold text-gray-800">Catálogos</h4>
                     <p className="text-sm text-gray-600">
                       Serviços, tarefas, equipamentos...

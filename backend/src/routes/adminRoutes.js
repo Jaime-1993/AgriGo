@@ -222,15 +222,16 @@ router.post("/servico-param-tarefas", async (req, res) => {
     tarefaParametrizadaId,
     quantidadeNecessaria,
   } = req.body;
-  if (
-    !servicoParametrizadoId ||
-    !tarefaParametrizadaId ||
-    quantidadeNecessaria == null
-  ) {
+
+  if (!servicoParametrizadoId || !tarefaParametrizadaId) {
     return res.status(400).json({
-      erro: "servicoParametrizadoId, tarefaParametrizadaId e quantidadeNecessaria são obrigatórios",
+      erro: "servicoParametrizadoId e tarefaParametrizadaId são obrigatórios",
     });
   }
+
+  // quantidadeNecessaria é opcional, default 1
+  const quantidade = quantidadeNecessaria != null ? quantidadeNecessaria : 1;
+
   try {
     // Verificar se a associação já existe
     const existe = await db.query(
@@ -243,7 +244,7 @@ router.post("/servico-param-tarefas", async (req, res) => {
     const result = await db.query(
       `INSERT INTO servico_param_tarefa (servico_parametrizado_id, tarefa_parametrizada_id, quantidade_necessaria)
        VALUES ($1, $2, $3) RETURNING *`,
-      [servicoParametrizadoId, tarefaParametrizadaId, quantidadeNecessaria],
+      [servicoParametrizadoId, tarefaParametrizadaId, quantidade],
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -260,16 +261,17 @@ router.put("/servico-param-tarefas/:servicoId/:tarefaId", async (req, res) => {
     return res.status(400).json({ erro: "IDs inválidos" });
   }
   const { quantidadeNecessaria } = req.body;
-  if (quantidadeNecessaria == null) {
-    return res.status(400).json({ erro: "quantidadeNecessaria é obrigatória" });
-  }
+
+  // quantidadeNecessaria é opcional, default 1
+  const quantidade = quantidadeNecessaria != null ? quantidadeNecessaria : 1;
+
   try {
     const result = await db.query(
       `UPDATE servico_param_tarefa
        SET quantidade_necessaria = $1
        WHERE servico_parametrizado_id = $2 AND tarefa_parametrizada_id = $3
        RETURNING *`,
-      [quantidadeNecessaria, servicoId, tarefaId],
+      [quantidade, servicoId, tarefaId],
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ erro: "Associação não encontrada" });
@@ -713,11 +715,9 @@ router.delete("/consumiveis/:id", async (req, res) => {
 router.post("/movimentos-stock", async (req, res) => {
   const { consumivelId, quantidade, custoUnitario, observacao } = req.body;
   if (!consumivelId || !quantidade || !custoUnitario) {
-    return res
-      .status(400)
-      .json({
-        erro: "consumivelId, quantidade e custoUnitario são obrigatórios",
-      });
+    return res.status(400).json({
+      erro: "consumivelId, quantidade e custoUnitario são obrigatórios",
+    });
   }
   if (quantidade <= 0 || custoUnitario <= 0) {
     return res
@@ -857,11 +857,9 @@ router.delete("/itens-avaliacao/:id", async (req, res) => {
       [id],
     );
     if (check.rows.length > 0) {
-      return res
-        .status(400)
-        .json({
-          erro: "Item já foi utilizado em avaliações e não pode ser eliminado",
-        });
+      return res.status(400).json({
+        erro: "Item já foi utilizado em avaliações e não pode ser eliminado",
+      });
     }
 
     const result = await db.query(

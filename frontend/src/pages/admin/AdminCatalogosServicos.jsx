@@ -1,0 +1,554 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import api from "../../services/api";
+import fundo from "../../assets/fundo.jpg";
+import logo from "../../assets/logo.png";
+
+function AdminCatalogosServicos() {
+  const navigate = useNavigate();
+  const [servicos, setServicos] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState(""); // se quiseres manter
+  const [expandedId, setExpandedId] = useState(null);
+  const [tarefasPorServico, setTarefasPorServico] = useState({});
+  const [carregandoTarefas, setCarregandoTarefas] = useState({});
+  const [editandoId, setEditandoId] = useState(null);
+  const [servicoEditando, setServicoEditando] = useState(null);
+  const [toast, setToast] = useState({
+    message: "",
+    type: "",
+    servicoId: null,
+  });
+  const [toastGlobal, setToastGlobal] = useState({ message: "", type: "" });
+
+  // FUNÇÃO AUXILIAR (movida para cima)
+  const buscarTarefasDoServico = async (servicoId) => {
+    if (tarefasPorServico[servicoId]) return tarefasPorServico[servicoId];
+    setCarregandoTarefas((prev) => ({ ...prev, [servicoId]: true }));
+    try {
+      const res = await api.get(`/api/servicos-param/${servicoId}/tarefas`);
+      setTarefasPorServico((prev) => ({ ...prev, [servicoId]: res.data }));
+      return res.data;
+    } catch (err) {
+      console.error(err);
+      return [];
+    } finally {
+      setCarregandoTarefas((prev) => ({ ...prev, [servicoId]: false }));
+    }
+  };
+
+  const showToast = (message, type = "success", servicoId = null) => {
+    setToast({ message, type, servicoId });
+    setTimeout(
+      () => setToast({ message: "", type: "", servicoId: null }),
+      3000,
+    );
+  };
+
+  const showToastGlobal = (message, type = "success") => {
+    setToastGlobal({ message, type });
+    setTimeout(() => setToastGlobal({ message: "", type: "" }), 3000);
+  };
+
+  // useEffect (agora buscarTarefasDoServico já está definida)
+  useEffect(() => {
+    const fetchServicos = async () => {
+      try {
+        const res = await api.get("/api/admin/servicos-param");
+        const servicosFiltrados = res.data.filter((s) => s.id !== 999);
+        const servicosOrdenados = servicosFiltrados.sort((a, b) =>
+          a.nome.localeCompare(b.nome),
+        );
+        setServicos(servicosOrdenados);
+        const promises = servicosOrdenados.map((servico) =>
+          buscarTarefasDoServico(servico.id),
+        );
+        await Promise.all(promises);
+      } catch (err) {
+        console.error(err);
+        setErro("Erro ao carregar serviços");
+      } finally {
+        setCarregando(false);
+      }
+    };
+    fetchServicos();
+  }, []);
+
+  const iniciarEdicao = async (servico) => {
+    if (!tarefasPorServico[servico.id]) {
+      await buscarTarefasDoServico(servico.id);
+    }
+
+    setEditandoId(servico.id);
+    setServicoEditando({
+      id: servico.id,
+      nome: servico.nome,
+      descricao: servico.descricao || "",
+      tarefas: (tarefasPorServico[servico.id] || []).map((t) => ({
+        ...t,
+        quantidade_necessaria: t.quantidade_necessaria || 1,
+      })),
+    });
+
+    if (expandedId !== servico.id) {
+      setExpandedId(servico.id);
+    }
+  };
+
+  const guardarServico = async () => {
+    // VALIDAÇÃO 1: Verificar se existe serviço em edição
+    if (!servicoEditando) {
+      showToast("Erro: Nenhum serviço em edição.", "error");
+      return;
+    }
+
+    // VALIDAÇÃO 2: Verificar se há tarefas associadas
+    if (!servicoEditando.tarefas || servicoEditando.tarefas.length === 0) {
+      showToast(
+        "Não é possível guardar: o serviço precisa ter pelo menos uma tarefa associada.",
+        "error",
+        servicoEditando.id,
+      );
+      return;
+    }
+
+    try {
+      // Atualizar serviço
+      await api.put(`/api/admin/servicos-param/${servicoEditando.id}`, {
+        nome: servicoEditando.nome,
+        descricao: servicoEditando.descricao,
+      });
+
+      // Buscar associações existentes
+      const assocRes = await api.get(
+        `/api/servicos-param/${servicoEditando.id}/tarefas`,
+      );
+      const assocExistentes = assocRes.data;
+
+      // VALIDAÇÃO 4: Verificar se as tarefas que vamos guardar existem na BD
+      const tarefasValidas = servicoEditando.tarefas.filter((t) => t && t.id);
+      if (tarefasValidas.length !== servicoEditando.tarefas.length) {
+        showToast(
+          "Erro: Algumas tarefas são inválidas.",
+          "error",
+          servicoEditando.id,
+        );
+        return;
+      }
+
+      // Remover as que não estão na lista editada
+      for (const existente of assocExistentes) {
+        const aindaExiste = servicoEditando.tarefas.some(
+          (t) => t.id === existente.id,
+        );
+        if (!aindaExiste) {
+          await api.delete(
+            `/api/admin/servico-param-tarefas/${servicoEditando.id}/${existente.id}`,
+          );
+        }
+      }
+
+      // Adicionar/atualizar as que estão na lista
+      for (const tarefa of servicoEditando.tarefas) {
+        const jaExiste = assocExistentes.some((t) => t.id === tarefa.id);
+        if (jaExiste) {
+          await api.put(
+            `/api/admin/servico-param-tarefas/${servicoEditando.id}/${tarefa.id}`,
+            {
+              quantidade_necessaria: tarefa.quantidade_necessaria,
+            },
+          );
+        } else {
+          await api.post("/api/admin/servico-param-tarefas", {
+            servicoParametrizadoId: servicoEditando.id,
+            tarefaParametrizadaId: tarefa.id,
+            quantidadeNecessaria: tarefa.quantidade_necessaria,
+          });
+        }
+      }
+
+      // Recarregar dados
+      const res = await api.get("/api/admin/servicos-param");
+      const servicosFiltrados = res.data.filter((s) => s.id !== 999);
+      const servicosOrdenados = servicosFiltrados.sort((a, b) =>
+        a.nome.localeCompare(b.nome),
+      );
+      setServicos(servicosOrdenados);
+
+      // Atualizar tarefas do serviço no estado
+      const novasTarefas = await api.get(
+        `/api/servicos-param/${servicoEditando.id}/tarefas`,
+      );
+      setTarefasPorServico((prev) => ({
+        ...prev,
+        [servicoEditando.id]: novasTarefas.data,
+      }));
+
+      setEditandoId(null);
+      setServicoEditando(null);
+      showToast(
+        "Serviço atualizado com sucesso!",
+        "success",
+        servicoEditando.id,
+      );
+    } catch (err) {
+      console.error(err);
+      showToast(
+        err.response?.data?.erro || "Erro ao guardar serviço",
+        "error",
+        servicoEditando?.id,
+      );
+    }
+  };
+
+  const eliminarServico = async (servicoId) => {
+    const id = servicoId || servicoEditando?.id;
+
+    if (!id) {
+      showToast("Erro: Serviço não identificado.", "error", id);
+      return;
+    }
+
+    try {
+      await api.delete(`/api/admin/servicos-param/${id}`);
+
+      // Recarregar dados
+      const res = await api.get("/api/admin/servicos-param");
+      const servicosFiltrados = res.data.filter((s) => s.id !== 999);
+      const servicosOrdenados = servicosFiltrados.sort((a, b) =>
+        a.nome.localeCompare(b.nome),
+      );
+      setServicos(servicosOrdenados);
+
+      if (servicoEditando?.id === id) {
+        setEditandoId(null);
+        setServicoEditando(null);
+      }
+
+      // Sucesso - toast global (serviço desapareceu)
+      showToastGlobal("Serviço eliminado com sucesso!", "success");
+    } catch (err) {
+      console.error(err);
+      const mensagemErro =
+        err.response?.data?.erro || "Erro ao eliminar serviço";
+
+      // Erro específico do serviço (associado a pedidos) - mostrar dentro do serviço
+      showToast(mensagemErro, "error", id);
+    }
+  };
+
+  return (
+    <div
+      className="relative min-h-screen bg-cover bg-center bg-no-repeat"
+      style={{
+        backgroundImage: `url(${fundo})`,
+        backgroundAttachment: "fixed",
+      }}
+    >
+      <div className="absolute inset-0 bg-black/50"></div>
+
+      <div className="relative z-10 min-h-screen flex items-center justify-center p-4 md:p-8">
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl mx-auto overflow-hidden">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row justify-between items-center px-6 py-4 border-b border-gray-200">
+            <div className="flex items-center gap-2">
+              <img src={logo} alt="AgriGo" className="h-8 w-auto" />
+              <span className="text-2xl font-bold text-green-800">AgriGo</span>
+            </div>
+            <h2 className="text-2xl font-bold text-green-800 mt-2 sm:mt-0">
+              Serviços e Tarefas
+            </h2>
+          </div>
+
+          {/* Toast global (topo da página) */}
+          {toastGlobal.message && (
+            <div
+              className={`mx-6 mt-4 p-3 rounded text-sm ${toastGlobal.type === "success" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+            >
+              {toastGlobal.message}
+            </div>
+          )}
+
+          <div className="px-6 pt-4 flex flex-wrap justify-between items-center gap-4">
+            <button
+              onClick={() => navigate("/administrador/catalogos")}
+              className="text-green-800 hover:underline flex items-center gap-1"
+            >
+              ← Voltar
+            </button>
+            <div className="flex gap-2">
+              <button className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg text-sm">
+                + Novo Serviço
+              </button>
+              <button className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg text-sm">
+                Editar Tarefas
+              </button>
+            </div>
+          </div>
+
+          {/* Conteúdo principal */}
+          <div className="p-6">
+            {carregando ? (
+              <p className="text-center text-gray-500">
+                A carregar serviços...
+              </p>
+            ) : servicos.length === 0 ? (
+              <p className="text-center text-gray-500">
+                Nenhum serviço encontrado.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {servicos.map((servico) => {
+                  const isExpanded = expandedId === servico.id;
+                  return (
+                    <div
+                      key={servico.id}
+                      className="border border-gray-200 rounded-lg overflow-hidden"
+                    >
+                      {/* Cabeçalho do acordeão - Modo Visual */}
+                      {editandoId !== servico.id && (
+                        <div
+                          className={`flex flex-wrap justify-between items-center gap-2 p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
+                          onClick={() => {
+                            if (!isExpanded) {
+                              buscarTarefasDoServico(servico.id);
+                            }
+                            setExpandedId(isExpanded ? null : servico.id);
+                          }}
+                        >
+                          <div className="flex flex-col">
+                            <span className="font-semibold text-gray-800">
+                              {servico.nome}
+                            </span>
+                            {servico.descricao && (
+                              <span className="text-sm text-gray-500">
+                                {servico.descricao}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-gray-400">
+                              ID: {servico.id}
+                            </span>
+                            <button
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                await iniciarEdicao(servico);
+                              }}
+                              className="bg-green-800 hover:bg-green-900 text-white px-3 py-1 rounded-lg text-sm"
+                            >
+                              Editar
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Cabeçalho do acordeão - Modo Edição */}
+                      {editandoId === servico.id && (
+                        <div className="p-4 bg-green-50 border-b border-gray-200">
+                          <div className="space-y-3">
+                            <input
+                              type="text"
+                              value={servicoEditando?.nome || ""}
+                              onChange={(e) =>
+                                setServicoEditando({
+                                  ...servicoEditando,
+                                  nome: e.target.value,
+                                })
+                              }
+                              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                              placeholder="Nome do serviço"
+                            />
+                            <textarea
+                              value={servicoEditando?.descricao || ""}
+                              onChange={(e) =>
+                                setServicoEditando({
+                                  ...servicoEditando,
+                                  descricao: e.target.value,
+                                })
+                              }
+                              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                              rows="2"
+                              placeholder="Descrição do serviço"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Conteúdo do acordeão (expansível) */}
+                      {isExpanded && (
+                        <div className="border-t border-gray-200 p-4 bg-gray-50">
+                          {/* Toast dentro do serviço, antes das tarefas */}
+                          {toast.message && toast.servicoId === servico.id && (
+                            <div
+                              className={`mb-4 p-3 rounded text-sm ${toast.type === "success" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+                            >
+                              {toast.message}
+                            </div>
+                          )}
+
+                          {editandoId === servico.id ? (
+                            // Modo edição - tarefas
+                            <div className="space-y-3">
+                              <div className="flex justify-between items-center">
+                                <h4 className="font-semibold text-gray-800">
+                                  Tarefas associadas
+                                </h4>
+                                <button className="bg-green-800 hover:bg-green-900 text-white px-3 py-1 rounded-lg text-sm">
+                                  + Adicionar tarefa
+                                </button>
+                              </div>
+
+                              {servicoEditando?.tarefas?.length === 0 ? (
+                                <p className="text-sm text-gray-500">
+                                  Nenhuma tarefa associada.
+                                </p>
+                              ) : (
+                                <div className="space-y-2">
+                                  {servicoEditando?.tarefas?.map(
+                                    (tarefa, idx) => (
+                                      <div
+                                        key={tarefa.id}
+                                        className="border rounded-lg p-3 bg-white"
+                                      >
+                                        <div className="flex justify-between items-start">
+                                          <div className="flex-1">
+                                            <p className="font-medium">
+                                              {tarefa.nome}
+                                            </p>
+                                            {tarefa.descricao && (
+                                              <p className="text-xs text-gray-500 mt-0.5">
+                                                {tarefa.descricao}
+                                              </p>
+                                            )}
+                                          </div>
+                                          <button
+                                            onClick={() => {
+                                              const novasTarefas =
+                                                servicoEditando.tarefas.filter(
+                                                  (_, i) => i !== idx,
+                                                );
+                                              setServicoEditando({
+                                                ...servicoEditando,
+                                                tarefas: novasTarefas,
+                                              });
+                                            }}
+                                            className="text-red-500 hover:text-red-700 text-sm font-bold px-2"
+                                          >
+                                            ✕
+                                          </button>
+                                        </div>
+                                      </div>
+                                    ),
+                                  )}
+                                </div>
+                              )}
+
+                              <div className="flex justify-end gap-2 pt-4 border-t">
+                                <button
+                                  onClick={() => {
+                                    setEditandoId(null);
+                                    setServicoEditando(null);
+                                  }}
+                                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  onClick={() => guardarServico(servico.id)}
+                                  className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                                >
+                                  Guardar
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    console.log(
+                                      "Botão Eliminar clicado para serviço:",
+                                      servico.id,
+                                    );
+                                    eliminarServico(servico.id);
+                                  }}
+                                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                                >
+                                  Eliminar serviço
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            // Modo visual - mostrar tarefas associadas
+                            <div className="space-y-3">
+                              <h4 className="font-semibold text-gray-800">
+                                Tarefas associadas
+                              </h4>
+                              {carregandoTarefas[servico.id] ? (
+                                <p className="text-sm text-gray-500">
+                                  A carregar tarefas...
+                                </p>
+                              ) : tarefasPorServico[servico.id]?.length ===
+                                0 ? (
+                                <p className="text-sm text-gray-500">
+                                  Nenhuma tarefa associada a este serviço.
+                                </p>
+                              ) : (
+                                <div className="space-y-2">
+                                  {tarefasPorServico[servico.id]?.map(
+                                    (tarefa) => (
+                                      <div
+                                        key={tarefa.id}
+                                        className="border rounded-lg p-3 bg-white"
+                                      >
+                                        <div className="flex justify-between items-start">
+                                          <div>
+                                            <p className="font-medium">
+                                              {tarefa.nome}
+                                            </p>
+                                            {tarefa.descricao && (
+                                              <p className="text-xs text-gray-500 mt-0.5">
+                                                {tarefa.descricao}
+                                              </p>
+                                            )}
+                                          </div>
+                                          <div className="text-right text-sm">
+                                            <p>
+                                              <span className="text-gray-500">
+                                                Duração:
+                                              </span>{" "}
+                                              {tarefa.duracao_estimada_horas}{" "}
+                                              h/m²
+                                            </p>
+                                            <p>
+                                              <span className="text-gray-500">
+                                                Custo:
+                                              </span>{" "}
+                                              {tarefa.custo_estimado} €/m²
+                                            </p>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    ),
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
+            Protótipo académico desenvolvido no âmbito do projeto final de
+            curso...
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default AdminCatalogosServicos;
