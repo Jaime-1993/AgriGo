@@ -20,6 +20,13 @@ function AdminCatalogosServicos() {
     servicoId: null,
   });
   const [toastGlobal, setToastGlobal] = useState({ message: "", type: "" });
+  const [modalAdicionarTarefa, setModalAdicionarTarefa] = useState({
+    open: false,
+    servicoId: null,
+    servicoNome: "",
+  });
+  const [todasTarefas, setTodasTarefas] = useState([]);
+  const [tarefasSelecionadas, setTarefasSelecionadas] = useState({});
 
   // FUNÇÃO AUXILIAR (movida para cima)
   const buscarTarefasDoServico = async (servicoId) => {
@@ -237,6 +244,57 @@ function AdminCatalogosServicos() {
     }
   };
 
+  const buscarTodasTarefas = async () => {
+    try {
+      const res = await api.get("/api/admin/tarefas-param");
+      setTodasTarefas(res.data);
+    } catch (err) {
+      console.error(err);
+      showToastGlobal("Erro ao carregar tarefas", "error");
+    }
+  };
+
+  const toggleSelecionarTarefa = (tarefaId) => {
+    setTarefasSelecionadas((prev) => ({
+      ...prev,
+      [tarefaId]: !prev[tarefaId],
+    }));
+  };
+
+  const adicionarTarefasAoServico = () => {
+    const idsSelecionados = Object.keys(tarefasSelecionadas).filter(
+      (id) => tarefasSelecionadas[id] === true,
+    );
+
+    if (idsSelecionados.length === 0) {
+      showToast(
+        "Selecione pelo menos uma tarefa.",
+        "error",
+        modalAdicionarTarefa.servicoId,
+      );
+      return;
+    }
+
+    // Buscar os dados completos das tarefas selecionadas
+    const tarefasParaAdicionar = idsSelecionados.map((id) => {
+      const tarefa = todasTarefas.find((t) => t.id === parseInt(id));
+      return {
+        ...tarefa,
+        quantidade_necessaria: 1,
+      };
+    });
+
+    // Adicionar ao estado local servicoEditando
+    setServicoEditando((prev) => ({
+      ...prev,
+      tarefas: [...prev.tarefas, ...tarefasParaAdicionar],
+    }));
+
+    // Fechar modal e limpar seleções
+    setModalAdicionarTarefa({ open: false, servicoId: null, servicoNome: "" });
+    setTarefasSelecionadas({});
+  };
+
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
@@ -394,7 +452,18 @@ function AdminCatalogosServicos() {
                                 <h4 className="font-semibold text-gray-800">
                                   Tarefas associadas
                                 </h4>
-                                <button className="bg-green-800 hover:bg-green-900 text-white px-3 py-1 rounded-lg text-sm">
+                                <button
+                                  onClick={async () => {
+                                    await buscarTodasTarefas();
+                                    setModalAdicionarTarefa({
+                                      open: true,
+                                      servicoId: servicoEditando.id,
+                                      servicoNome: servicoEditando.nome,
+                                    });
+                                    setTarefasSelecionadas({});
+                                  }}
+                                  className="bg-green-800 hover:bg-green-900 text-white px-3 py-1 rounded-lg text-sm"
+                                >
                                   + Adicionar tarefa
                                 </button>
                               </div>
@@ -536,6 +605,77 @@ function AdminCatalogosServicos() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Modal Adicionar Tarefa */}
+            {modalAdicionarTarefa.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                <div className="bg-white rounded-xl max-w-lg w-full p-6 max-h-[90vh] overflow-auto">
+                  <h3 className="text-xl font-bold mb-4">
+                    Adicionar tarefas a "{modalAdicionarTarefa.servicoNome}"
+                  </h3>
+
+                  <div className="space-y-3 max-h-96 overflow-auto">
+                    {todasTarefas
+                      .filter((tarefa) => {
+                        // Filtrar tarefa 999 (Serviço personalizado)
+                        if (tarefa.id === 999) return false;
+                        // Filtrar tarefas já associadas
+                        const jaAssociada = servicoEditando?.tarefas?.some(
+                          (t) => t.id === tarefa.id,
+                        );
+                        return !jaAssociada;
+                      })
+                      .map((tarefa) => (
+                        <div
+                          key={tarefa.id}
+                          className="flex items-center gap-3 p-2 border rounded"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={tarefasSelecionadas[tarefa.id] || false}
+                            onChange={() => toggleSelecionarTarefa(tarefa.id)}
+                            className="h-4 w-4"
+                          />
+                          <div className="flex-1">
+                            <p className="font-medium">{tarefa.nome}</p>
+                            {tarefa.descricao && (
+                              <p className="text-xs text-gray-500">
+                                {tarefa.descricao}
+                              </p>
+                            )}
+                          </div>
+                          <div className="text-right text-xs text-gray-400">
+                            <p>{tarefa.duracao_estimada_horas} h/m²</p>
+                            <p>{tarefa.custo_estimado} €/m²</p>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+
+                  <div className="flex justify-end gap-2 mt-4">
+                    <button
+                      onClick={() => {
+                        setModalAdicionarTarefa({
+                          open: false,
+                          servicoId: null,
+                          servicoNome: "",
+                        });
+                        setTarefasSelecionadas({});
+                      }}
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={adicionarTarefasAoServico}
+                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                    >
+                      Adicionar
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>
