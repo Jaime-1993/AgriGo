@@ -43,6 +43,22 @@ function AdminCatalogosServicos() {
   const [tarefaEditando, setTarefaEditando] = useState(null);
   const [carregandoTarefasModal, setCarregandoTarefasModal] = useState(false);
   const [toastTarefas, setToastTarefas] = useState({ message: "", type: "" });
+  const [tempDuracao, setTempDuracao] = useState("");
+  const [tempCusto, setTempCusto] = useState("");
+
+  const UNIDADE_DURACAO = "h/100m²";
+  const UNIDADE_CUSTO = "€/100m²";
+
+  // Funções auxiliares para converter valores por m² para /100m²
+  const formatarPara100 = (valorPorM2) => {
+    if (valorPorM2 === undefined || valorPorM2 === null) return "0.00";
+    return (valorPorM2 * 100).toFixed(2);
+  };
+
+  const parseDe100 = (valorPor100) => {
+    if (!valorPor100) return 0;
+    return parseFloat(valorPor100) / 100;
+  };
 
   // FUNÇÃO AUXILIAR (movida para cima)
   const buscarTarefasDoServico = async (servicoId) => {
@@ -440,11 +456,15 @@ function AdminCatalogosServicos() {
       duracao_estimada_horas: tarefa.duracao_estimada_horas,
       custo_estimado: tarefa.custo_estimado,
     });
+    setTempDuracao(formatarPara100(tarefa.duracao_estimada_horas));
+    setTempCusto(formatarPara100(tarefa.custo_estimado));
   };
 
   const cancelarEdicaoTarefa = () => {
     setEditandoTarefaId(null);
     setTarefaEditando(null);
+    setTempDuracao("");
+    setTempCusto("");
   };
 
   const guardarTarefa = async () => {
@@ -464,6 +484,8 @@ function AdminCatalogosServicos() {
       await buscarTarefasParaModal();
       setEditandoTarefaId(null);
       setTarefaEditando(null);
+      setTempDuracao("");
+      setTempCusto("");
       showToastTarefas("Tarefa atualizada com sucesso!", "success");
     } catch (err) {
       console.error(err);
@@ -508,8 +530,10 @@ function AdminCatalogosServicos() {
       await api.post("/api/admin/tarefas-param", {
         nome: novaTarefaForm.nome,
         descricao: novaTarefaForm.descricao || null,
-        duracao_estimada_horas: novaTarefaForm.duracao_estimada_horas || 0,
-        custo_estimado: novaTarefaForm.custo_estimado || 0,
+        duracao_estimada_horas: parseDe100(
+          novaTarefaForm.duracao_estimada_horas,
+        ),
+        custo_estimado: parseDe100(novaTarefaForm.custo_estimado),
       });
 
       setModalNovaTarefa({ open: false });
@@ -830,14 +854,19 @@ function AdminCatalogosServicos() {
                                               <span className="text-gray-500">
                                                 Duração:
                                               </span>{" "}
-                                              {tarefa.duracao_estimada_horas}{" "}
-                                              h/m²
+                                              {formatarPara100(
+                                                tarefa.duracao_estimada_horas,
+                                              )}{" "}
+                                              {UNIDADE_DURACAO}
                                             </p>
                                             <p>
                                               <span className="text-gray-500">
                                                 Custo:
                                               </span>{" "}
-                                              {tarefa.custo_estimado} €/m²
+                                              {formatarPara100(
+                                                tarefa.custo_estimado,
+                                              )}{" "}
+                                              {UNIDADE_CUSTO}
                                             </p>
                                           </div>
                                         </div>
@@ -895,8 +924,14 @@ function AdminCatalogosServicos() {
                             )}
                           </div>
                           <div className="text-right text-xs text-gray-400">
-                            <p>{tarefa.duracao_estimada_horas} h/m²</p>
-                            <p>{tarefa.custo_estimado} €/m²</p>
+                            <p>
+                              {formatarPara100(tarefa.duracao_estimada_horas)}{" "}
+                              {UNIDADE_DURACAO}
+                            </p>
+                            <p>
+                              {formatarPara100(tarefa.custo_estimado)}{" "}
+                              {UNIDADE_CUSTO}
+                            </p>
                           </div>
                         </div>
                       ))}
@@ -1010,8 +1045,16 @@ function AdminCatalogosServicos() {
                                 )}
                               </div>
                               <div className="text-right text-xs text-gray-400">
-                                <p>{tarefa.duracao_estimada_horas} h/m²</p>
-                                <p>{tarefa.custo_estimado} €/m²</p>
+                                <p>
+                                  {formatarPara100(
+                                    tarefa.duracao_estimada_horas,
+                                  )}{" "}
+                                  {UNIDADE_DURACAO}
+                                </p>
+                                <p>
+                                  {formatarPara100(tarefa.custo_estimado)}{" "}
+                                  {UNIDADE_CUSTO}
+                                </p>
                               </div>
                             </div>
                           ))}
@@ -1127,44 +1170,49 @@ function AdminCatalogosServicos() {
                                   <div className="grid grid-cols-2 gap-2">
                                     <div>
                                       <label className="block text-xs text-gray-500 mb-1">
-                                        Duração (h/m²)
+                                        Duração (h/100m²)
                                       </label>
                                       <input
                                         type="number"
-                                        step="0.0001"
-                                        value={
-                                          tarefaEditando?.duracao_estimada_horas ||
-                                          ""
-                                        }
-                                        onChange={(e) =>
+                                        step="0.01"
+                                        value={tempDuracao}
+                                        onChange={(e) => {
+                                          setTempDuracao(e.target.value);
+                                          const valorPor100 = parseFloat(
+                                            e.target.value,
+                                          );
+                                          const valorPorM2 = isNaN(valorPor100)
+                                            ? 0
+                                            : valorPor100 / 100;
                                           setTarefaEditando({
                                             ...tarefaEditando,
-                                            duracao_estimada_horas: parseFloat(
-                                              e.target.value,
-                                            ),
-                                          })
-                                        }
+                                            duracao_estimada_horas: valorPorM2,
+                                          });
+                                        }}
                                         className="w-full border rounded px-2 py-1 text-sm"
                                       />
                                     </div>
                                     <div>
                                       <label className="block text-xs text-gray-500 mb-1">
-                                        Custo (€/m²)
+                                        Custo (€/100m²)
                                       </label>
                                       <input
                                         type="number"
                                         step="0.01"
-                                        value={
-                                          tarefaEditando?.custo_estimado || ""
-                                        }
-                                        onChange={(e) =>
+                                        value={tempCusto}
+                                        onChange={(e) => {
+                                          setTempCusto(e.target.value);
+                                          const valorPor100 = parseFloat(
+                                            e.target.value,
+                                          );
+                                          const valorPorM2 = isNaN(valorPor100)
+                                            ? 0
+                                            : valorPor100 / 100;
                                           setTarefaEditando({
                                             ...tarefaEditando,
-                                            custo_estimado: parseFloat(
-                                              e.target.value,
-                                            ),
-                                          })
-                                        }
+                                            custo_estimado: valorPorM2,
+                                          });
+                                        }}
                                         className="w-full border rounded px-2 py-1 text-sm"
                                       />
                                     </div>
@@ -1218,8 +1266,13 @@ function AdminCatalogosServicos() {
                                     </div>
                                   </div>
                                   <div className="mt-2 text-xs text-gray-500">
-                                    Duração: {tarefa.duracao_estimada_horas}{" "}
-                                    h/m² | Custo: {tarefa.custo_estimado} €/m²
+                                    Duração:{" "}
+                                    {formatarPara100(
+                                      tarefa.duracao_estimada_horas,
+                                    )}{" "}
+                                    {UNIDADE_DURACAO} | Custo:{" "}
+                                    {formatarPara100(tarefa.custo_estimado)}{" "}
+                                    {UNIDADE_CUSTO}
                                   </div>
                                 </div>
                               )}
@@ -1293,11 +1346,11 @@ function AdminCatalogosServicos() {
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Duração (h/m²)
+                          Duração (h/100m²)
                         </label>
                         <input
                           type="number"
-                          step="0.0001"
+                          step="0.01"
                           value={novaTarefaForm.duracao_estimada_horas}
                           onChange={(e) =>
                             setNovaTarefaForm({
@@ -1308,12 +1361,12 @@ function AdminCatalogosServicos() {
                             })
                           }
                           className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
-                          placeholder="0.0000"
+                          placeholder="0.00"
                         />
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Custo (€/m²)
+                          Custo (€/100m²)
                         </label>
                         <input
                           type="number"
