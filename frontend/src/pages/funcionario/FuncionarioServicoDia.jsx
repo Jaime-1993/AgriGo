@@ -64,6 +64,7 @@ function FuncionarioServicoDia() {
   const [fotoAntesBase64, setFotoAntesBase64] = useState(null);
   const [carregandoFoto, setCarregandoFoto] = useState(false);
   const [fotoAspectRatio, setFotoAspectRatio] = useState(null);
+  const [pularConfirmado, setPularConfirmado] = useState(false);
 
   const buscarMorada = useCallback(
     async (coordenadas) => {
@@ -186,23 +187,11 @@ function FuncionarioServicoDia() {
   const confirmarInicioTarefa = async () => {
     const { tarefaId, tarefaNome } = modalIniciar;
 
-    // TODO: Precisamos de um registo_diario_id primeiro
-    // Por enquanto, criar ou obter registo diário
-
     try {
-      // 1. Verificar se já existe registo diário para hoje
-      let registoDiarioId = null;
-
-      // Por agora, vamos criar um simplificado
-      // Mais tarde, integrar com o backend
-
       console.log("Iniciar tarefa:", tarefaId, "com foto:", !!fotoAntesBase64);
 
-      // Fechar modal
-      setModalIniciar({ open: false, tarefaId: null, tarefaNome: "" });
-      setFotoAntes(null);
-      setFotoAntesPreview(null);
-      setFotoAntesBase64(null);
+      // Fechar modal e limpar tudo
+      fecharModal(); // ← usar a função fecharModal
 
       // Atualizar estado local
       setTarefaAtivaId(tarefaId);
@@ -213,11 +202,17 @@ function FuncionarioServicoDia() {
   };
 
   const pularFoto = () => {
+    setPularConfirmado(true);
+    // Não fechar o modal
+  };
+
+  const fecharModal = () => {
     setModalIniciar({ open: false, tarefaId: null, tarefaNome: "" });
     setFotoAntes(null);
     setFotoAntesPreview(null);
     setFotoAntesBase64(null);
     setFotoAspectRatio(null);
+    setPularConfirmado(false);
   };
 
   return (
@@ -472,6 +467,10 @@ function FuncionarioServicoDia() {
                           alt="Preview"
                           className="w-full h-full object-cover"
                         />
+                      ) : pularConfirmado ? (
+                        <div className="w-full h-full flex items-center justify-center text-red-500 font-medium">
+                          ⚠️ Iniciar sem foto
+                        </div>
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-gray-400">
                           Sem foto
@@ -483,40 +482,40 @@ function FuncionarioServicoDia() {
                   <div className="flex gap-2 mb-4">
                     <button
                       onClick={tirarFoto}
-                      disabled={carregandoFoto}
-                      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg"
+                      disabled={carregandoFoto || pularConfirmado}
+                      className={`flex-1 py-2 rounded-lg ${
+                        pularConfirmado
+                          ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                          : "bg-blue-600 hover:bg-blue-700 text-white"
+                      }`}
                     >
                       📷 Tirar foto
                     </button>
                     <button
                       onClick={pularFoto}
-                      className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 rounded-lg"
+                      disabled={pularConfirmado}
+                      className={`flex-1 py-2 rounded-lg ${
+                        pularConfirmado
+                          ? "bg-red-100 text-red-600 cursor-default"
+                          : "bg-gray-200 hover:bg-gray-300 text-gray-800"
+                      }`}
                     >
-                      Pular
+                      {pularConfirmado ? "✓ Sem foto" : "Pular"}
                     </button>
                   </div>
 
                   <div className="flex justify-end gap-2">
                     <button
-                      onClick={() => {
-                        setModalIniciar({
-                          open: false,
-                          tarefaId: null,
-                          tarefaNome: "",
-                        });
-                        setFotoAntes(null);
-                        setFotoAntesPreview(null);
-                        setFotoAntesBase64(null);
-                      }}
+                      onClick={fecharModal}
                       className="px-4 py-2 border border-gray-300 rounded-lg"
                     >
                       Cancelar
                     </button>
                     <button
                       onClick={confirmarInicioTarefa}
-                      disabled={!fotoAntesBase64}
+                      disabled={!fotoAntesBase64 && !pularConfirmado}
                       className={`px-4 py-2 bg-green-800 text-white rounded-lg ${
-                        !fotoAntesBase64
+                        !fotoAntesBase64 && !pularConfirmado
                           ? "opacity-50 cursor-not-allowed"
                           : "hover:bg-green-900"
                       }`}
