@@ -6,6 +6,7 @@ import logo from "../../assets/logo.png";
 import { MapContainer, TileLayer, Marker } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
+import imageCompression from "browser-image-compression";
 
 // Corrigir ícones do Leaflet
 delete L.Icon.Default.prototype._getIconUrl;
@@ -29,7 +30,7 @@ const MiniMapa = ({ coordenadas }) => {
       <MapContainer
         center={position}
         zoom={15}
-        style={{ height: "200px", width: "100%" }}
+        style={{ height: "200px", width: "100%", zIndex: 0 }}
         dragging={false}
         zoomControl={false}
         scrollWheelZoom={false}
@@ -53,6 +54,16 @@ function FuncionarioServicoDia() {
   const [moradasCache, setMoradasCache] = useState({});
   const [tarefaAtivaId, setTarefaAtivaId] = useState(null);
   const [tarefasConcluidas, setTarefasConcluidas] = useState([]);
+  const [modalIniciar, setModalIniciar] = useState({
+    open: false,
+    tarefaId: null,
+    tarefaNome: "",
+  });
+  const [fotoAntes, setFotoAntes] = useState(null);
+  const [fotoAntesPreview, setFotoAntesPreview] = useState(null);
+  const [fotoAntesBase64, setFotoAntesBase64] = useState(null);
+  const [carregandoFoto, setCarregandoFoto] = useState(false);
+  const [fotoAspectRatio, setFotoAspectRatio] = useState(null);
 
   const buscarMorada = useCallback(
     async (coordenadas) => {
@@ -104,16 +115,18 @@ function FuncionarioServicoDia() {
     fetchServico();
   }, [buscarMorada]);
 
-  const iniciarTarefa = (tarefaId) => {
-    // Verificar se já há uma tarefa em execução
+  const iniciarTarefa = (tarefaId, tarefaNome) => {
     if (tarefaAtivaId !== null) {
       alert("Já existe uma tarefa em execução. Termine-a primeiro.");
       return;
     }
 
-    // TODO: Abrir modal de foto antes
-    setTarefaAtivaId(tarefaId);
-    console.log("Tarefa iniciada:", tarefaId);
+    // Abrir modal para tirar foto
+    setModalIniciar({
+      open: true,
+      tarefaId,
+      tarefaNome,
+    });
   };
 
   const concluirTarefa = (tarefaId) => {
@@ -121,6 +134,90 @@ function FuncionarioServicoDia() {
     setTarefasConcluidas((prev) => [...prev, tarefaId]);
     setTarefaAtivaId(null);
     console.log("Tarefa concluída:", tarefaId);
+  };
+
+  const tirarFoto = async () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.capture = "environment";
+
+    input.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      setCarregandoFoto(true);
+
+      try {
+        const compressedFile = await imageCompression(file, {
+          maxSizeMB: 1,
+          maxWidthOrHeight: 1200,
+          useWebWorker: true,
+        });
+
+        const previewUrl = URL.createObjectURL(compressedFile);
+
+        // Calcular aspect ratio
+        const img = new Image();
+        img.onload = () => {
+          const aspectRatio = img.width / img.height;
+          setFotoAspectRatio(aspectRatio);
+        };
+        img.src = previewUrl;
+
+        setFotoAntesPreview(previewUrl);
+        setFotoAntes(compressedFile);
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setFotoAntesBase64(reader.result);
+          setCarregandoFoto(false);
+        };
+        reader.readAsDataURL(compressedFile);
+      } catch (err) {
+        console.error(err);
+        setCarregandoFoto(false);
+      }
+    };
+
+    input.click();
+  };
+
+  const confirmarInicioTarefa = async () => {
+    const { tarefaId, tarefaNome } = modalIniciar;
+
+    // TODO: Precisamos de um registo_diario_id primeiro
+    // Por enquanto, criar ou obter registo diário
+
+    try {
+      // 1. Verificar se já existe registo diário para hoje
+      let registoDiarioId = null;
+
+      // Por agora, vamos criar um simplificado
+      // Mais tarde, integrar com o backend
+
+      console.log("Iniciar tarefa:", tarefaId, "com foto:", !!fotoAntesBase64);
+
+      // Fechar modal
+      setModalIniciar({ open: false, tarefaId: null, tarefaNome: "" });
+      setFotoAntes(null);
+      setFotoAntesPreview(null);
+      setFotoAntesBase64(null);
+
+      // Atualizar estado local
+      setTarefaAtivaId(tarefaId);
+    } catch (err) {
+      console.error(err);
+      alert("Erro ao iniciar tarefa");
+    }
+  };
+
+  const pularFoto = () => {
+    setModalIniciar({ open: false, tarefaId: null, tarefaNome: "" });
+    setFotoAntes(null);
+    setFotoAntesPreview(null);
+    setFotoAntesBase64(null);
+    setFotoAspectRatio(null);
   };
 
   return (
@@ -311,7 +408,9 @@ function FuncionarioServicoDia() {
                               <div className="flex gap-2">
                                 {!isConcluida && !isAtiva && (
                                   <button
-                                    onClick={() => iniciarTarefa(tarefa.id)}
+                                    onClick={() =>
+                                      iniciarTarefa(tarefa.id, tarefa.descricao)
+                                    }
                                     disabled={tarefaAtivaId !== null}
                                     className={`bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm ${
                                       tarefaAtivaId !== null
@@ -340,6 +439,90 @@ function FuncionarioServicoDia() {
                         </p>
                       )}
                     </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modal Iniciar Tarefa - Foto Antes */}
+            {modalIniciar.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] p-4">
+                <div className="bg-white rounded-xl max-w-md w-full p-6">
+                  <h3 className="text-xl font-bold mb-4">
+                    Iniciar {modalIniciar.tarefaNome}
+                  </h3>
+
+                  {/* Preview da foto */}
+                  <div className="mb-4">
+                    <div
+                      className="bg-gray-100 rounded-lg overflow-hidden"
+                      style={
+                        fotoAspectRatio
+                          ? { aspectRatio: fotoAspectRatio }
+                          : { height: "192px" }
+                      }
+                    >
+                      {carregandoFoto ? (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <p className="text-gray-500">A processar imagem...</p>
+                        </div>
+                      ) : fotoAntesPreview ? (
+                        <img
+                          src={fotoAntesPreview}
+                          alt="Preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-gray-400">
+                          Sem foto
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2 mb-4">
+                    <button
+                      onClick={tirarFoto}
+                      disabled={carregandoFoto}
+                      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg"
+                    >
+                      📷 Tirar foto
+                    </button>
+                    <button
+                      onClick={pularFoto}
+                      className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 rounded-lg"
+                    >
+                      Pular
+                    </button>
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      onClick={() => {
+                        setModalIniciar({
+                          open: false,
+                          tarefaId: null,
+                          tarefaNome: "",
+                        });
+                        setFotoAntes(null);
+                        setFotoAntesPreview(null);
+                        setFotoAntesBase64(null);
+                      }}
+                      className="px-4 py-2 border border-gray-300 rounded-lg"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={confirmarInicioTarefa}
+                      disabled={!fotoAntesBase64}
+                      className={`px-4 py-2 bg-green-800 text-white rounded-lg ${
+                        !fotoAntesBase64
+                          ? "opacity-50 cursor-not-allowed"
+                          : "hover:bg-green-900"
+                      }`}
+                    >
+                      Iniciar Tarefa
+                    </button>
                   </div>
                 </div>
               </div>
