@@ -1000,4 +1000,68 @@ router.get(
   },
 );
 
+// GET /api/servicos/funcionario/proximo - próximo serviço do funcionário
+router.get("/funcionario/proximo", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res.status(403).json({ erro: "Apenas funcionários" });
+  }
+
+  try {
+    const result = await db.query(
+      `SELECT s.id, s.data_inicio_prevista as data,
+              c.nome as cliente_nome,
+              sp.nome as servico_nome
+       FROM servico s
+       JOIN pedido p ON s.pedido_id = p.id
+       JOIN cliente c ON p.cliente_id = c.id
+       JOIN servico_funcionario sf ON s.id = sf.servico_id
+       JOIN pedido_servico ps ON p.id = ps.pedido_id
+       JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
+       WHERE sf.funcionario_id = $1
+         AND s.estado = 'agendado'
+         AND s.data_inicio_prevista >= CURRENT_DATE
+       ORDER BY s.data_inicio_prevista ASC
+       LIMIT 1`,
+      [req.user.id],
+    );
+
+    if (result.rows.length === 0) {
+      return res.json(null);
+    }
+
+    res.json({
+      id: result.rows[0].id,
+      nome: result.rows[0].servico_nome,
+      data: result.rows[0].data,
+      cliente: result.rows[0].cliente_nome,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao buscar próximo serviço" });
+  }
+});
+
+// GET /api/servicos/funcionario/agendados - total de serviços agendados
+router.get("/funcionario/agendados", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res.status(403).json({ erro: "Apenas funcionários" });
+  }
+
+  try {
+    const result = await db.query(
+      `SELECT COUNT(DISTINCT s.id) as total
+       FROM servico s
+       JOIN servico_funcionario sf ON s.id = sf.servico_id
+       WHERE sf.funcionario_id = $1
+         AND s.estado = 'agendado'`,
+      [req.user.id],
+    );
+
+    res.json({ total: parseInt(result.rows[0].total) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao buscar total de serviços" });
+  }
+});
+
 module.exports = router;

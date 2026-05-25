@@ -1,22 +1,167 @@
-import { useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
-import AuthContext from '../../contexts/AuthContext';
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import api from "../../services/api";
+import fundo from "../../assets/fundo.jpg";
+import logo from "../../assets/logo.png";
 
 function FuncionarioDashboard() {
-  const { user, logout } = useContext(AuthContext);
   const navigate = useNavigate();
+  const [proximoServico, setProximoServico] = useState(null);
+  const [totalAgendados, setTotalAgendados] = useState(0);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
+
+  const user = JSON.parse(localStorage.getItem("user") || "{}");
+
+  useEffect(() => {
+    const fetchDados = async () => {
+      try {
+        const [proximoRes, agendadosRes] = await Promise.all([
+          api.get("/api/servicos/funcionario/proximo"),
+          api.get("/api/servicos/funcionario/agendados"),
+        ]);
+        setProximoServico(proximoRes.data);
+        setTotalAgendados(agendadosRes.data.total || 0);
+      } catch (err) {
+        console.error(err);
+        setErro("Erro ao carregar dados do dashboard");
+      } finally {
+        setCarregando(false);
+      }
+    };
+    fetchDados();
+  }, []);
 
   const handleLogout = () => {
-    logout();
-    navigate('/login-staff');
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    navigate("/login-staff");
   };
 
   return (
-    <div className="p-8">
-      <h1 className="text-2xl font-bold">Bem-vindo, {user?.nome || 'Funcionário'}!</h1>
-      <p>Dashboard do funcionário (em construção).</p>
-      <button onClick={handleLogout} className="mt-4 bg-red-600 text-white px-4 py-2 rounded">Logout</button>
+    <div
+      className="relative min-h-screen bg-cover bg-center bg-no-repeat"
+      style={{
+        backgroundImage: `url(${fundo})`,
+        backgroundAttachment: "fixed",
+      }}
+    >
+      <div className="absolute inset-0 bg-black/50"></div>
+
+      <div className="relative z-10 min-h-screen flex items-center justify-center p-4 md:p-8">
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl mx-auto overflow-hidden">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row justify-between items-center px-6 py-4 border-b border-gray-200">
+            <div className="flex items-center gap-2">
+              <img src={logo} alt="AgriGo" className="h-8 w-auto" />
+              <span className="text-2xl font-bold text-green-800">AgriGo</span>
+            </div>
+            <h2 className="text-2xl font-bold text-green-800 mt-2 sm:mt-0">
+              Painel do Funcionário
+            </h2>
+          </div>
+
+          <div className="p-6 space-y-6">
+            {/* Saudação e logout */}
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
+              <h3 className="text-2xl font-semibold text-gray-800">
+                Bem‑vindo, {user?.nome || "Funcionário"}!
+              </h3>
+              <button
+                onClick={handleLogout}
+                className="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-6 rounded-lg transition self-center sm:self-auto"
+              >
+                Logout
+              </button>
+            </div>
+
+            {erro && (
+              <div className="bg-red-100 text-red-700 p-3 rounded">{erro}</div>
+            )}
+
+            {carregando ? (
+              <p className="text-center text-gray-500">A carregar dados...</p>
+            ) : (
+              <>
+                {/* Cards de indicadores */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="bg-blue-50 p-4 rounded-xl shadow text-center">
+                    {proximoServico ? (
+                      <>
+                        <div className="text-sm text-blue-600 mb-1">
+                          Próximo serviço
+                        </div>
+                        <div className="text-xl font-bold text-blue-800">
+                          {proximoServico.nome ||
+                            `Serviço #${proximoServico.id}`}
+                        </div>
+                        <div className="text-sm text-blue-600">
+                          {new Date(proximoServico.data).toLocaleDateString(
+                            "pt-PT",
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="text-3xl font-bold text-blue-800">
+                          0
+                        </div>
+                        <div className="text-sm text-blue-600">
+                          Próximo serviço
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="bg-purple-50 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-purple-800">
+                      {totalAgendados}
+                    </div>
+                    <div className="text-sm text-purple-600">
+                      Serviços agendados
+                    </div>
+                  </div>
+                </div>
+
+                {/* Botões de navegação */}
+                <div className="flex flex-col sm:flex-row gap-4 mt-4">
+                  <button
+                    onClick={() => navigate("/funcionario/servico/dia")}
+                    className="flex-1 bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition"
+                  >
+                    <h4 className="text-xl font-bold text-green-800">
+                      Iniciar Serviço
+                    </h4>
+                    <p className="text-green-700">
+                      Começar jornada de trabalho
+                    </p>
+                  </button>
+
+                  <button
+                    onClick={() => navigate("/funcionario/servicos")}
+                    className="flex-1 bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition"
+                  >
+                    <h4 className="text-xl font-bold text-green-800">
+                      Ver próximos serviços
+                    </h4>
+                    <p className="text-green-700">
+                      Consultar agenda de serviços futuros
+                    </p>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
+            Protótipo académico desenvolvido no âmbito do projeto final de
+            curso...
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
+
 export default FuncionarioDashboard;
