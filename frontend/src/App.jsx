@@ -16,6 +16,7 @@ import ConsultarPedidos from "./pages/cliente/ConsultarPedidos";
 // Páginas protegidas do funcionário
 import FuncionarioDashboard from "./pages/funcionario/FuncionarioDashboard";
 import FuncionarioProximosServicos from "./pages/funcionario/FuncionarioProximosServicos";
+import FuncionarioServicoDia from "./pages/funcionario/FuncionarioServicoDia";
 
 // Páginas protegidas do administrador
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -98,6 +99,17 @@ function App() {
             loginPath="/login-staff"
           >
             <FuncionarioProximosServicos />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/funcionario/servico/dia"
+        element={
+          <PrivateRoute
+            allowedProfiles={["funcionario"]}
+            loginPath="/login-staff"
+          >
+            <FuncionarioServicoDia />
           </PrivateRoute>
         }
       />
