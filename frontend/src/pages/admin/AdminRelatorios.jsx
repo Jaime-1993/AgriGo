@@ -6,7 +6,7 @@ import logo from "../../assets/logo.png";
 
 function AdminRelatorios() {
   const navigate = useNavigate();
-  const [abaAtiva, setAbaAtiva] = useState("rentabilidade");
+  const [abaAtiva, setAbaAtiva] = useState("servicos");
   const [dataInicio, setDataInicio] = useState("");
   const [dataFim, setDataFim] = useState("");
   const [toast, setToast] = useState({ message: "", type: "" });
@@ -20,6 +20,17 @@ function AdminRelatorios() {
   const [expandedIdRentabilidade, setExpandedIdRentabilidade] = useState(null);
   const [topConsumiveis, setTopConsumiveis] = useState([]);
   const [carregandoConsumiveis, setCarregandoConsumiveis] = useState(false);
+  const [servicosConcluidos, setServicosConcluidos] = useState([]);
+  const [carregandoServicosConcluidos, setCarregandoServicosConcluidos] =
+    useState(false);
+  const [expandedIdServicos, setExpandedIdServicos] = useState(null);
+  const [detalhesServicos, setDetalhesServicos] = useState({});
+  const [carregandoDetalheServico, setCarregandoDetalheServico] = useState({});
+  const [modalFotos, setModalFotos] = useState({
+    open: false,
+    titulo: "",
+    fotos: [],
+  });
 
   const showToast = (message, type = "error") => {
     setToast({ message, type });
@@ -27,6 +38,7 @@ function AdminRelatorios() {
   };
 
   const aplicarFiltros = () => {
+    buscarServicosConcluidos();
     buscarRentabilidadeServicos();
     buscarRentabilidadeClientes();
     buscarEficienciaTarefas();
@@ -177,10 +189,76 @@ function AdminRelatorios() {
     }
   };
 
+  const buscarServicosConcluidos = async () => {
+    setCarregandoServicosConcluidos(true);
+    try {
+      const params = new URLSearchParams();
+      params.append("estado", "concluído");
+      if (dataInicio) params.append("dataInicioReal", dataInicio);
+      if (dataFim) params.append("dataFimReal", dataFim);
+
+      const res = await api.get(`/api/servicos?${params.toString()}`);
+
+      // Ordenar por data de conclusão (mais recente primeiro)
+      const servicosOrdenados = res.data.sort(
+        (a, b) => new Date(b.data_fim_real) - new Date(a.data_fim_real),
+      );
+
+      setServicosConcluidos(servicosOrdenados);
+    } catch (err) {
+      console.error(err);
+      showToast("Erro ao carregar serviços concluídos", "error");
+      setServicosConcluidos([]);
+    } finally {
+      setCarregandoServicosConcluidos(false);
+    }
+  };
+
   useEffect(() => {
     aplicarFiltros();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const buscarDetalhesServico = async (servicoId) => {
+    if (detalhesServicos[servicoId]) return;
+
+    setCarregandoDetalheServico((prev) => ({ ...prev, [servicoId]: true }));
+    try {
+      const [servicoRes, registosRes] = await Promise.all([
+        api.get(`/api/servicos/${servicoId}`),
+        api.get(`/api/servicos/${servicoId}/registos-execucao`),
+      ]);
+
+      setDetalhesServicos((prev) => ({
+        ...prev,
+        [servicoId]: {
+          ...servicoRes.data,
+          registos_execucao: registosRes.data,
+        },
+      }));
+    } catch (err) {
+      console.error(err);
+      showToast("Erro ao carregar detalhes do serviço", "error");
+    } finally {
+      setCarregandoDetalheServico((prev) => ({ ...prev, [servicoId]: false }));
+    }
+  };
+
+  const abrirModalFotos = (titulo, fotos) => {
+    setModalFotos({
+      open: true,
+      titulo,
+      fotos,
+    });
+  };
+
+  const fecharModalFotos = () => {
+    setModalFotos({
+      open: false,
+      titulo: "",
+      fotos: [],
+    });
+  };
 
   return (
     <div
@@ -229,6 +307,16 @@ function AdminRelatorios() {
             <div>
               {/* Abas */}
               <div className="flex flex-wrap gap-2 border-b border-gray-200 mb-6">
+                <button
+                  onClick={() => setAbaAtiva("servicos")}
+                  className={`px-4 py-2 text-sm font-medium rounded-t-lg transition ${
+                    abaAtiva === "servicos"
+                      ? "bg-green-800 text-white"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
+                >
+                  Serviços Concluídos
+                </button>
                 <button
                   onClick={() => setAbaAtiva("rentabilidade")}
                   className={`px-4 py-2 text-sm font-medium rounded-t-lg transition ${
@@ -295,6 +383,198 @@ function AdminRelatorios() {
 
               {/* Conteúdo da aba ativa */}
               <div className="mt-4">
+                {abaAtiva === "servicos" && (
+                  <div>
+                    {carregandoServicosConcluidos ? (
+                      <p className="text-center text-gray-500 py-8">
+                        A carregar serviços...
+                      </p>
+                    ) : servicosConcluidos.length === 0 ? (
+                      <p className="text-center text-gray-500 py-8">
+                        Nenhum serviço concluído no período selecionado.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {servicosConcluidos.map((servico) => {
+                          const isExpanded = expandedIdServicos === servico.id;
+                          return (
+                            <div
+                              key={servico.id}
+                              className="border border-gray-200 rounded-lg overflow-hidden"
+                            >
+                              {/* Cabeçalho do acordeão - Fase 2 */}
+                              <div
+                                className={`flex flex-wrap justify-between items-center gap-2 p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
+                                onClick={() => {
+                                  if (!isExpanded) {
+                                    buscarDetalhesServico(servico.id);
+                                  }
+                                  setExpandedIdServicos(
+                                    isExpanded ? null : servico.id,
+                                  );
+                                }}
+                              >
+                                <div className="flex flex-col">
+                                  <span className="font-semibold text-gray-800">
+                                    Serviço #{servico.id} -{" "}
+                                    {servico.cliente_nome || "A carregar..."}
+                                  </span>
+                                  <span className="text-sm text-gray-500">
+                                    Início:{" "}
+                                    {new Date(
+                                      servico.data_inicio_real,
+                                    ).toLocaleDateString("pt-PT")}
+                                  </span>
+                                </div>
+                                <div className="flex flex-col items-end">
+                                  <span className="text-sm text-gray-500">
+                                    Conclusão:{" "}
+                                    {new Date(
+                                      servico.data_fim_real,
+                                    ).toLocaleDateString("pt-PT")}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Conteúdo do acordeão - Fase 3 */}
+                              {isExpanded && (
+                                <div className="border-t border-gray-200 p-4 bg-gray-50">
+                                  {carregandoDetalheServico[servico.id] ? (
+                                    <p className="text-center text-gray-500 py-4">
+                                      A carregar detalhes...
+                                    </p>
+                                  ) : (
+                                    (() => {
+                                      const detalhe =
+                                        detalhesServicos[servico.id];
+                                      if (!detalhe)
+                                        return (
+                                          <p className="text-gray-500 text-center">
+                                            Erro ao carregar detalhes
+                                          </p>
+                                        );
+
+                                      const registosExecucao =
+                                        detalhe.registos_execucao || [];
+
+                                      return (
+                                        <div className="space-y-4">
+                                          {registosExecucao.length === 0 ? (
+                                            <p className="text-sm text-gray-500">
+                                              Nenhuma tarefa registada.
+                                            </p>
+                                          ) : (
+                                            registosExecucao.map((tarefa) => (
+                                              <div
+                                                key={tarefa.id}
+                                                className="border rounded-lg p-3 bg-white"
+                                              >
+                                                <h4 className="font-semibold text-gray-800">
+                                                  {tarefa.descricao}
+                                                </h4>
+
+                                                {tarefa.registos.map(
+                                                  (registo, idx) => (
+                                                    <div
+                                                      key={idx}
+                                                      className="mt-3 pt-2 border-t first:mt-0 first:pt-0 first:border-t-0"
+                                                    >
+                                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                                                        <p>
+                                                          <span className="text-gray-500">
+                                                            Data:
+                                                          </span>{" "}
+                                                          {new Date(
+                                                            registo.data_execucao,
+                                                          ).toLocaleDateString(
+                                                            "pt-PT",
+                                                          )}
+                                                        </p>
+                                                        <p>
+                                                          <span className="text-gray-500">
+                                                            Horário:
+                                                          </span>{" "}
+                                                          {registo.hora_inicio?.slice(
+                                                            0,
+                                                            5,
+                                                          )}{" "}
+                                                          -{" "}
+                                                          {registo.hora_fim?.slice(
+                                                            0,
+                                                            5,
+                                                          )}
+                                                        </p>
+                                                        <p>
+                                                          <span className="text-gray-500">
+                                                            Funcionário:
+                                                          </span>{" "}
+                                                          {registo.funcionario_nome ||
+                                                            "-"}
+                                                        </p>
+                                                      </div>
+
+                                                      {(registo.foto_antes_url ||
+                                                        registo.foto_depois_url) && (
+                                                        <button
+                                                          onClick={() =>
+                                                            abrirModalFotos(
+                                                              tarefa.descricao,
+                                                              [
+                                                                ...(registo.foto_antes_url
+                                                                  ? [
+                                                                      {
+                                                                        url: registo.foto_antes_url,
+                                                                        tipo: "Antes",
+                                                                      },
+                                                                    ]
+                                                                  : []),
+                                                                ...(registo.foto_depois_url
+                                                                  ? [
+                                                                      {
+                                                                        url: registo.foto_depois_url,
+                                                                        tipo: "Depois",
+                                                                      },
+                                                                    ]
+                                                                  : []),
+                                                              ],
+                                                            )
+                                                          }
+                                                          className="mt-2 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                        >
+                                                          Ver fotos
+                                                        </button>
+                                                      )}
+                                                    </div>
+                                                  ),
+                                                )}
+                                              </div>
+                                            ))
+                                          )}
+
+                                          {/* Data de conclusão do serviço */}
+                                          <div className="pt-3 border-t border-gray-200">
+                                            <p className="text-sm text-gray-600">
+                                              <span className="font-semibold">
+                                                Data de conclusão do serviço:
+                                              </span>{" "}
+                                              {new Date(
+                                                servico.data_fim_real,
+                                              ).toLocaleDateString("pt-PT")}
+                                            </p>
+                                          </div>
+                                        </div>
+                                      );
+                                    })()
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {abaAtiva === "rentabilidade" && (
                   <div>
                     {/* Tabela Rentabilidade por Serviço */}
@@ -704,6 +984,45 @@ function AdminRelatorios() {
                 )}
               </div>
             </div>
+
+            {/* Modal de fotos */}
+            {modalFotos.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                <div className="bg-white rounded-xl max-w-lg w-full p-6 max-h-[90vh] overflow-auto">
+                  <h3 className="text-xl font-bold mb-4">
+                    {modalFotos.titulo}
+                  </h3>
+                  <div className="space-y-4">
+                    {modalFotos.fotos.length === 0 ? (
+                      <p className="text-gray-500">Não há fotos disponíveis.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-4">
+                        {modalFotos.fotos.map((foto, idx) => (
+                          <div key={idx} className="text-center">
+                            <img
+                              src={foto.url}
+                              alt={foto.tipo}
+                              className="max-w-full max-h-96 object-contain border rounded mx-auto"
+                            />
+                            <p className="text-xs text-gray-500 mt-1 capitalize">
+                              {foto.tipo}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex justify-end mt-4">
+                    <button
+                      onClick={fecharModalFotos}
+                      className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300"
+                    >
+                      Fechar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Footer */}

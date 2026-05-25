@@ -667,7 +667,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
       funcionarios: funcionarios.rows,
       equipamentos: equipamentos.rows,
       consumiveis: consumiveis.rows,
-      anomalias: anomalias.rows,  // NOVO
+      anomalias: anomalias.rows, // NOVO
     });
   } catch (err) {
     console.error(err);
@@ -680,13 +680,22 @@ router.get("/", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador") {
     return res.status(403).json({ erro: "Apenas administradores" });
   }
-  const { estado, dataInicioPrevista, dataFimPrevista, clienteId } = req.query;
+  const {
+    estado,
+    dataInicioPrevista,
+    dataFimPrevista,
+    clienteId,
+    dataInicioReal,
+    dataFimReal,
+  } = req.query;
   let query = `
     SELECT s.id, s.pedido_id, s.data_inicio_prevista, s.data_fim_prevista,
            s.data_inicio_real, s.data_fim_real, s.estado,
-           p.cliente_id
+           p.cliente_id,
+           c.nome as cliente_nome
     FROM servico s
     JOIN pedido p ON s.pedido_id = p.id
+    JOIN cliente c ON p.cliente_id = c.id
     WHERE 1=1
   `;
   const params = [];
@@ -707,7 +716,15 @@ router.get("/", authenticateToken, async (req, res) => {
     query += ` AND p.cliente_id = $${paramIndex++}`;
     params.push(clienteId);
   }
-  query += ` ORDER BY s.data_inicio_prevista DESC`;
+  if (dataInicioReal) {
+    query += ` AND s.data_fim_real >= $${paramIndex++}`;
+    params.push(dataInicioReal);
+  }
+  if (dataFimReal) {
+    query += ` AND s.data_fim_real <= $${paramIndex++}`;
+    params.push(dataFimReal);
+  }
+  query += ` ORDER BY s.data_fim_real DESC`;
 
   try {
     const result = await db.query(query, params);
@@ -871,6 +888,114 @@ router.get(
     } catch (err) {
       console.error(err);
       res.status(500).json({ erro: "Erro ao buscar registos de tarefa" });
+    }
+  },
+);
+
+// GET /api/servicos/:servicoId/registos-execucao
+router.get(
+  "/:servicoId/registos-execucao",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "administrador") {
+      return res.status(403).json({ erro: "Apenas administradores" });
+    }
+    const servicoId = parseInt(req.params.servicoId);
+    if (isNaN(servicoId)) return res.status(400).json({ erro: "ID inválido" });
+
+    try {
+      const result = await db.query(
+        `SELECT 
+        ts.id as tarefa_servico_id,
+        ts.descricao as tarefa_descricao,
+        ts.horas_previstas,
+        ts.horas_efectivas,
+        rt.id as registo_id,
+        rt.hora_inicio,
+        rt.hora_fim,
+        rt.foto_antes_url,
+        rt.foto_depois_url,
+        rd.data as data_execucao,
+        f.id as funcionario_id,
+        f.nome as funcionario_nome,
+        e.id as equipamento_id,
+        e.nome as equipamento_nome,
+        se.horas_utilizadas
+      FROM tarefa_servico ts
+      LEFT JOIN registo_tarefa rt ON ts.id = rt.tarefa_servico_id
+      LEFT JOIN registo_diario rd ON rt.registo_diario_id = rd.id
+      LEFT JOIN servico_funcionario sf ON ts.servico_id = sf.servico_id AND rd.funcionario_id = sf.funcionario_id
+      LEFT JOIN funcionario f ON sf.funcionario_id = f.id
+      LEFT JOIN servico_equipamento se ON ts.servico_id = se.servico_id AND se.funcionario_id = f.id AND se.data_hora::DATE = rd.data
+      LEFT JOIN equipamento e ON se.equipamento_id = e.id
+      WHERE ts.servico_id = $1
+      ORDER BY rd.data, rt.hora_inicio`,
+        [servicoId],
+      );
+
+      // Agrupar consumíveis por tarefa
+      const consumiveisRes = await db.query(
+        `SELECT 
+        ts.id as tarefa_servico_id,
+        sc.consumivel_id,
+        c.nome as consumivel_nome,
+        c.unidade,
+        sc.quantidade_usada
+      FROM tarefa_servico ts
+      JOIN servico_consumivel sc ON ts.servico_id = sc.servico_id
+      JOIN consumivel c ON sc.consumivel_id = c.id
+      WHERE ts.servico_id = $1`,
+        [servicoId],
+      );
+
+      // Mapear consumíveis por tarefa
+      const consumiveisPorTarefa = {};
+      for (const cons of consumiveisRes.rows) {
+        if (!consumiveisPorTarefa[cons.tarefa_servico_id]) {
+          consumiveisPorTarefa[cons.tarefa_servico_id] = [];
+        }
+        consumiveisPorTarefa[cons.tarefa_servico_id].push({
+          nome: cons.consumivel_nome,
+          quantidade_usada: parseFloat(cons.quantidade_usada),
+          unidade: cons.unidade,
+        });
+      }
+
+      // Agrupar registos por tarefa
+      const tarefasMap = new Map();
+      for (const row of result.rows) {
+        const tarefaId = row.tarefa_servico_id;
+        if (!tarefasMap.has(tarefaId)) {
+          tarefasMap.set(tarefaId, {
+            id: tarefaId,
+            descricao: row.tarefa_descricao,
+            horas_previstas: parseFloat(row.horas_previstas),
+            horas_efectivas: row.horas_efectivas
+              ? parseFloat(row.horas_efectivas)
+              : null,
+            registos: [],
+          });
+        }
+
+        if (row.registo_id) {
+          tarefasMap.get(tarefaId).registos.push({
+            id: row.registo_id,
+            data_execucao: row.data_execucao,
+            hora_inicio: row.hora_inicio,
+            hora_fim: row.hora_fim,
+            funcionario_nome: row.funcionario_nome,
+            equipamento_nome: row.equipamento_nome,
+            foto_antes_url: row.foto_antes_url,
+            foto_depois_url: row.foto_depois_url,
+            consumiveis: consumiveisPorTarefa[tarefaId] || [],
+          });
+        }
+      }
+
+      res.json(Array.from(tarefasMap.values()));
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao buscar registos de execução" });
     }
   },
 );
