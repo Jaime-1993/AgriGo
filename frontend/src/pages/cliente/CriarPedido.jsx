@@ -19,12 +19,18 @@ L.Icon.Default.mergeOptions({
 });
 
 // Componente para capturar cliques no mapa e adicionar marcador
-function LocationMarker({ position, setPosition, setLocalizacao }) {
+function LocationMarker({
+  position,
+  setPosition,
+  setLocalizacao,
+  onMoradaChange,
+}) {
   const map = useMapEvents({
     click(e) {
       const { lat, lng } = e.latlng;
       setPosition(e.latlng);
       setLocalizacao(`${lat},${lng}`);
+      if (onMoradaChange) onMoradaChange(lat, lng);
       map.flyTo(e.latlng, map.getZoom());
     },
   });
@@ -37,6 +43,7 @@ function LocationMarker({ position, setPosition, setLocalizacao }) {
           const { lat, lng } = e.target.getLatLng();
           setPosition(e.target.getLatLng());
           setLocalizacao(`${lat},${lng}`);
+          if (onMoradaChange) onMoradaChange(lat, lng);
         },
       }}
     />
@@ -60,6 +67,8 @@ function CriarPedido() {
   const [erroLocalizacao, setErroLocalizacao] = useState("");
   const [erroData, setErroData] = useState("");
   const mapRef = useRef(null);
+  const [morada, setMorada] = useState("");
+  const [carregandoMorada, setCarregandoMorada] = useState(false);
 
   // Buscar serviços parametrizados (endpoint público – ajustar backend)
   useEffect(() => {
@@ -129,7 +138,7 @@ function CriarPedido() {
         const latlng = { lat: parseFloat(lat), lng: parseFloat(lon) };
         setPosition(latlng);
         setLocalizacao(`${lat},${lon}`);
-        // Centrar o mapa na nova posição
+        buscarMorada(parseFloat(lat), parseFloat(lon)); // ← ADICIONAR ESTA LINHA
         if (mapRef.current) {
           mapRef.current.flyTo(latlng, 15);
         }
@@ -158,6 +167,7 @@ function CriarPedido() {
         const latlng = { lat: latitude, lng: longitude };
         setPosition(latlng);
         setLocalizacao(`${latitude},${longitude}`);
+        buscarMorada(latitude, longitude); // ← ADICIONAR ESTA LINHA
         if (mapRef.current) {
           mapRef.current.flyTo(latlng, 15);
         }
@@ -231,6 +241,23 @@ function CriarPedido() {
       const mensagem =
         err.response?.data?.erro || "Erro ao criar pedido. Tente novamente.";
       setErro(mensagem);
+    }
+  };
+
+  const buscarMorada = async (lat, lng) => {
+    setCarregandoMorada(true);
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=pt`,
+      );
+      const data = await response.json();
+      const moradaEncontrada = data.display_name || `${lat}, ${lng}`;
+      setMorada(moradaEncontrada);
+    } catch (err) {
+      console.error(err);
+      setMorada(`${lat}, ${lng}`);
+    } finally {
+      setCarregandoMorada(false);
     }
   };
 
@@ -443,9 +470,25 @@ function CriarPedido() {
                     position={position}
                     setPosition={setPosition}
                     setLocalizacao={setLocalizacao}
+                    onMoradaChange={buscarMorada}
                   />
                 </MapContainer>
               </div>
+
+              {/* Morada (reverse geocoding) */}
+              {position && (
+                <div className="mt-2">
+                  {carregandoMorada ? (
+                    <p className="text-sm text-gray-500">A obter morada...</p>
+                  ) : morada ? (
+                    <p className="text-sm text-gray-700">
+                      <span className="font-semibold">Morada:</span> {morada}
+                    </p>
+                  ) : null}
+                </div>
+              )}
+
+              {/* Coordenadas */}
               {position && (
                 <p className="text-sm text-gray-500 mt-1">
                   Coordenadas: {position.lat.toFixed(5)},{" "}
