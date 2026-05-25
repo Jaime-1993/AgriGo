@@ -17,9 +17,10 @@ function FuncionarioDashboard() {
     const fetchDados = async () => {
       try {
         const [proximoRes, agendadosRes] = await Promise.all([
-          api.get("/api/servicos/funcionario/proximo"),
+          api.get("/api/servicos/funcionario/proximo-simples"),
           api.get("/api/servicos/funcionario/agendados"),
         ]);
+
         setProximoServico(proximoRes.data);
         setTotalAgendados(agendadosRes.data.total || 0);
       } catch (err) {

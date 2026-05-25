@@ -1,20 +1,127 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import fundo from "../../assets/fundo.jpg";
 import logo from "../../assets/logo.png";
+import { MapContainer, TileLayer, Marker } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
+import L from "leaflet";
+
+// Corrigir ícones do Leaflet
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
+  iconUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
+  shadowUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
+});
+
+const MiniMapa = ({ coordenadas }) => {
+  if (!coordenadas) return null;
+
+  const [lat, lng] = coordenadas.split(",").map(Number);
+  const position = [lat, lng];
+
+  return (
+    <div className="rounded-lg overflow-hidden border border-gray-200 mb-2">
+      <MapContainer
+        center={position}
+        zoom={15}
+        style={{ height: "200px", width: "100%" }}
+        dragging={false}
+        zoomControl={false}
+        scrollWheelZoom={false}
+        doubleClickZoom={false}
+        attributionControl={false}
+      >
+        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        <Marker position={position} />
+      </MapContainer>
+    </div>
+  );
+};
 
 function FuncionarioServicoDia() {
   const navigate = useNavigate();
   const [servico, setServico] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
+  const [morada, setMorada] = useState("");
+  const [carregandoMorada, setCarregandoMorada] = useState(false);
+  const [moradasCache, setMoradasCache] = useState({});
   const [tarefaAtivaId, setTarefaAtivaId] = useState(null);
   const [tarefasConcluidas, setTarefasConcluidas] = useState([]);
 
+  const buscarMorada = useCallback(
+    async (coordenadas) => {
+      if (!coordenadas) return;
+      if (moradasCache[coordenadas]) {
+        setMorada(moradasCache[coordenadas]);
+        return;
+      }
+
+      setCarregandoMorada(true);
+      try {
+        const [lat, lng] = coordenadas.split(",");
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=pt`,
+        );
+        const data = await response.json();
+        const moradaEncontrada = data.display_name || coordenadas;
+        setMorada(moradaEncontrada);
+        setMoradasCache((prev) => ({
+          ...prev,
+          [coordenadas]: moradaEncontrada,
+        }));
+      } catch (err) {
+        console.error(err);
+        setMorada(coordenadas);
+      } finally {
+        setCarregandoMorada(false);
+      }
+    },
+    [moradasCache],
+  );
+
   useEffect(() => {
-    // Fase 1 - buscar serviço do dia
-  }, []);
+    const fetchServico = async () => {
+      try {
+        const res = await api.get("/api/servicos/funcionario/proximo-completo");
+        setServico(res.data);
+        if (res.data?.localizacao) {
+          buscarMorada(res.data.localizacao);
+        }
+      } catch (err) {
+        console.error(err);
+        setErro("Erro ao carregar serviço do dia");
+      } finally {
+        setCarregando(false);
+      }
+    };
+
+    fetchServico();
+  }, [buscarMorada]);
+
+  const iniciarTarefa = (tarefaId) => {
+    // Verificar se já há uma tarefa em execução
+    if (tarefaAtivaId !== null) {
+      alert("Já existe uma tarefa em execução. Termine-a primeiro.");
+      return;
+    }
+
+    // TODO: Abrir modal de foto antes
+    setTarefaAtivaId(tarefaId);
+    console.log("Tarefa iniciada:", tarefaId);
+  };
+
+  const concluirTarefa = (tarefaId) => {
+    // TODO: Abrir modal de consumíveis e foto depois
+    setTarefasConcluidas((prev) => [...prev, tarefaId]);
+    setTarefaAtivaId(null);
+    console.log("Tarefa concluída:", tarefaId);
+  };
 
   return (
     <div
@@ -63,9 +170,178 @@ function FuncionarioServicoDia() {
                 Nenhum serviço agendado para hoje.
               </p>
             ) : (
-              <div>
-                {/* Conteúdo do serviço - Fases seguintes */}
-                <p className="text-gray-500 text-center">Serviço #(em breve)</p>
+              <div className="space-y-2">
+                {/* Acordeão sempre aberto */}
+                <div className="border border-gray-200 rounded-lg overflow-hidden">
+                  {/* Cabeçalho do acordeão (sempre aberto) */}
+                  <div className="bg-green-50 p-4 border-b border-gray-200">
+                    <div className="flex flex-wrap justify-between items-center gap-2">
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-gray-800">
+                          Serviço #{servico.id} - {servico.cliente_nome}
+                        </span>
+                        <span className="text-sm text-gray-500">
+                          {new Date(
+                            servico.data_inicio_prevista,
+                          ).toLocaleDateString("pt-PT")}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Conteúdo do acordeão (sempre visível) */}
+                  <div className="p-4 bg-gray-50 space-y-4">
+                    {/* Dados do cliente */}
+                    <div>
+                      <h4 className="font-semibold text-gray-800">Cliente</h4>
+                      <p className="text-sm">{servico.cliente_nome}</p>
+                      <p className="text-sm text-gray-600">
+                        Email: {servico.cliente_email}
+                      </p>
+                      <p className="text-sm text-gray-600">
+                        Telefone: {servico.cliente_telefone}
+                      </p>
+                    </div>
+
+                    {/* Equipamentos alocados */}
+                    {servico.equipamentos &&
+                      servico.equipamentos.length > 0 && (
+                        <div>
+                          <h4 className="font-semibold text-gray-800 mb-2">
+                            Equipamentos alocados
+                          </h4>
+                          <ul className="list-disc pl-5 text-sm space-y-1">
+                            {servico.equipamentos.map((eq) => (
+                              <li key={eq.id}>
+                                {eq.nome} - {eq.horas_utilizadas} horas
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                    {/* Consumíveis alocados */}
+                    {servico.consumiveis && servico.consumiveis.length > 0 && (
+                      <div>
+                        <h4 className="font-semibold text-gray-800 mb-2">
+                          Consumíveis alocados
+                        </h4>
+                        <ul className="list-disc pl-5 text-sm space-y-1">
+                          {servico.consumiveis.map((cons) => (
+                            <li key={cons.id}>
+                              {cons.nome}: {cons.quantidade_usada}{" "}
+                              {cons.unidade}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Localização (Fase 2) */}
+                    <div>
+                      <h4 className="font-semibold text-gray-800 mb-2">
+                        Localização
+                      </h4>
+
+                      {/* Mini mapa */}
+                      <MiniMapa coordenadas={servico.localizacao} />
+
+                      {/* Morada */}
+                      {carregandoMorada ? (
+                        <p className="text-sm text-gray-500">
+                          A obter morada...
+                        </p>
+                      ) : morada ? (
+                        <p className="text-sm text-gray-700 mb-2">{morada}</p>
+                      ) : (
+                        <p className="text-sm text-gray-500 mb-2">
+                          Coordenadas: {servico.localizacao || "—"}
+                        </p>
+                      )}
+
+                      {/* Botão Google Maps */}
+                      {servico.localizacao && (
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${servico.localizacao}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block mt-2 w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-2 rounded-lg transition text-center"
+                        >
+                          Abrir no Google Maps
+                        </a>
+                      )}
+                    </div>
+
+                    {/* Tarefas */}
+                    <div className="space-y-2">
+                      {servico.tarefas && servico.tarefas.length > 0 ? (
+                        servico.tarefas.map((tarefa) => {
+                          const isConcluida = tarefasConcluidas.includes(
+                            tarefa.id,
+                          );
+                          const isAtiva = tarefaAtivaId === tarefa.id;
+
+                          return (
+                            <div
+                              key={tarefa.id}
+                              className={`border rounded-lg p-3 bg-white flex justify-between items-center ${
+                                isConcluida
+                                  ? "bg-green-50 border-green-300"
+                                  : ""
+                              } ${isAtiva ? "bg-blue-50 border-blue-300" : ""}`}
+                            >
+                              <div>
+                                <p className="font-medium">
+                                  {tarefa.descricao}
+                                </p>
+                                <p className="text-sm text-gray-500">
+                                  {tarefa.horas_previstas} horas
+                                  {isAtiva && (
+                                    <span className="ml-2 text-blue-600">
+                                      (Em execução)
+                                    </span>
+                                  )}
+                                  {isConcluida && (
+                                    <span className="ml-2 text-green-600">
+                                      (Concluída)
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                              <div className="flex gap-2">
+                                {!isConcluida && !isAtiva && (
+                                  <button
+                                    onClick={() => iniciarTarefa(tarefa.id)}
+                                    disabled={tarefaAtivaId !== null}
+                                    className={`bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm ${
+                                      tarefaAtivaId !== null
+                                        ? "opacity-50 cursor-not-allowed"
+                                        : ""
+                                    }`}
+                                  >
+                                    Iniciar
+                                  </button>
+                                )}
+                                {isAtiva && (
+                                  <button
+                                    onClick={() => concluirTarefa(tarefa.id)}
+                                    className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm"
+                                  >
+                                    Concluir
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <p className="text-sm text-gray-500">
+                          Nenhuma tarefa associada.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>

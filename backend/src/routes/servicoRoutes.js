@@ -1066,15 +1066,18 @@ router.get(
   },
 );
 
-// GET /api/servicos/funcionario/proximo - próximo serviço do funcionário
-router.get("/funcionario/proximo", authenticateToken, async (req, res) => {
-  if (req.user.perfil !== "funcionario") {
-    return res.status(403).json({ erro: "Apenas funcionários" });
-  }
+// GET /api/servicos/funcionario/proximo-simples - para o dashboard
+router.get(
+  "/funcionario/proximo-simples",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "funcionario") {
+      return res.status(403).json({ erro: "Apenas funcionários" });
+    }
 
-  try {
-    const result = await db.query(
-      `SELECT s.id, s.data_inicio_prevista as data,
+    try {
+      const result = await db.query(
+        `SELECT s.id, s.data_inicio_prevista as data,
               c.nome as cliente_nome,
               sp.nome as servico_nome
        FROM servico s
@@ -1088,24 +1091,108 @@ router.get("/funcionario/proximo", authenticateToken, async (req, res) => {
          AND s.data_inicio_prevista >= CURRENT_DATE
        ORDER BY s.data_inicio_prevista ASC
        LIMIT 1`,
-      [req.user.id],
-    );
+        [req.user.id],
+      );
 
-    if (result.rows.length === 0) {
-      return res.json(null);
+      if (result.rows.length === 0) {
+        return res.json(null);
+      }
+
+      res.json({
+        id: result.rows[0].id,
+        nome: result.rows[0].servico_nome,
+        data: result.rows[0].data,
+        cliente: result.rows[0].cliente_nome,
+      });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao buscar próximo serviço" });
+    }
+  },
+);
+
+// GET /api/servicos/funcionario/proximo-completo - para iniciar serviço
+router.get(
+  "/funcionario/proximo-completo",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "funcionario") {
+      return res.status(403).json({ erro: "Apenas funcionários" });
     }
 
-    res.json({
-      id: result.rows[0].id,
-      nome: result.rows[0].servico_nome,
-      data: result.rows[0].data,
-      cliente: result.rows[0].cliente_nome,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ erro: "Erro ao buscar próximo serviço" });
-  }
-});
+    try {
+      const result = await db.query(
+        `SELECT
+        s.id,
+        s.data_inicio_prevista,
+        s.estado,
+        p.localizacao,
+        c.id as cliente_id,
+        c.nome as cliente_nome,
+        c.email as cliente_email,
+        c.telefone as cliente_telefone,
+        COALESCE(
+          (SELECT json_agg(
+             json_build_object(
+               'id', ts.id,
+               'descricao', ts.descricao,
+               'horas_previstas', ts.horas_previstas
+             )
+           )
+           FROM tarefa_servico ts
+           WHERE ts.servico_id = s.id
+          ), '[]'::json
+        ) as tarefas,
+        COALESCE(
+          (SELECT json_agg(
+             json_build_object(
+               'id', e.id,
+               'nome', e.nome,
+               'horas_utilizadas', se.horas_utilizadas
+             )
+           )
+           FROM servico_equipamento se
+           JOIN equipamento e ON se.equipamento_id = e.id
+           WHERE se.servico_id = s.id
+          ), '[]'::json
+        ) as equipamentos,
+        COALESCE(
+          (SELECT json_agg(
+             json_build_object(
+               'id', c.id,
+               'nome', c.nome,
+               'quantidade_usada', sc.quantidade_usada,
+               'unidade', c.unidade
+             )
+           )
+           FROM servico_consumivel sc
+           JOIN consumivel c ON sc.consumivel_id = c.id
+           WHERE sc.servico_id = s.id
+          ), '[]'::json
+        ) as consumiveis
+       FROM servico s
+       JOIN pedido p ON s.pedido_id = p.id
+       JOIN cliente c ON p.cliente_id = c.id
+       JOIN servico_funcionario sf ON s.id = sf.servico_id
+       WHERE sf.funcionario_id = $1
+         AND s.estado = 'agendado'
+         AND s.data_inicio_prevista >= CURRENT_DATE
+       ORDER BY s.data_inicio_prevista ASC
+       LIMIT 1`,
+        [req.user.id],
+      );
+
+      if (result.rows.length === 0) {
+        return res.json(null);
+      }
+
+      res.json(result.rows[0]);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao buscar próximo serviço" });
+    }
+  },
+);
 
 // GET /api/servicos/funcionario/agendados - total de serviços agendados
 router.get("/funcionario/agendados", authenticateToken, async (req, res) => {
