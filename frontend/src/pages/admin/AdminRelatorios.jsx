@@ -9,10 +9,17 @@ function AdminRelatorios() {
   const [abaAtiva, setAbaAtiva] = useState("rentabilidade");
   const [dataInicio, setDataInicio] = useState("");
   const [dataFim, setDataFim] = useState("");
-  const [carregando, setCarregando] = useState(false);
   const [toast, setToast] = useState({ message: "", type: "" });
   const [rentabilidadeServicos, setRentabilidadeServicos] = useState([]);
   const [carregandoRentabilidade, setCarregandoRentabilidade] = useState(false);
+  const [rentabilidadeClientes, setRentabilidadeClientes] = useState([]);
+  const [carregandoClientes, setCarregandoClientes] = useState(false);
+  const [carregandoEficiencia, setCarregandoEficiencia] = useState(false);
+  const [eficienciaPorServico, setEficienciaPorServico] = useState([]);
+  const [expandedId, setExpandedId] = useState(null);
+  const [expandedIdRentabilidade, setExpandedIdRentabilidade] = useState(null);
+  const [topConsumiveis, setTopConsumiveis] = useState([]);
+  const [carregandoConsumiveis, setCarregandoConsumiveis] = useState(false);
 
   const showToast = (message, type = "error") => {
     setToast({ message, type });
@@ -21,10 +28,9 @@ function AdminRelatorios() {
 
   const aplicarFiltros = () => {
     buscarRentabilidadeServicos();
-    // buscarRentabilidadeClientes(); // Fase 3
-    // buscarEficienciaTarefas(); // Fase 4
-    // buscarEficienciaServicos(); // Fase 5
-    // buscarTopConsumiveis(); // Fase 6
+    buscarRentabilidadeClientes();
+    buscarEficienciaTarefas();
+    buscarTopConsumiveis();
   };
 
   const buscarRentabilidadeServicos = async () => {
@@ -46,6 +52,135 @@ function AdminRelatorios() {
       setCarregandoRentabilidade(false);
     }
   };
+
+  const buscarRentabilidadeClientes = async () => {
+    setCarregandoClientes(true);
+    try {
+      const params = new URLSearchParams();
+      if (dataInicio) params.append("dataInicio", dataInicio);
+      if (dataFim) params.append("dataFim", dataFim);
+
+      const res = await api.get(
+        `/api/admin/relatorios/rentabilidade-clientes?${params.toString()}`,
+      );
+      setRentabilidadeClientes(res.data);
+    } catch (err) {
+      console.error(err);
+      showToast("Erro ao carregar rentabilidade por cliente", "error");
+      setRentabilidadeClientes([]);
+    } finally {
+      setCarregandoClientes(false);
+    }
+  };
+
+  const buscarEficienciaTarefas = async () => {
+    setCarregandoEficiencia(true);
+    try {
+      const params = new URLSearchParams();
+      if (dataInicio) params.append("dataInicio", dataInicio);
+      if (dataFim) params.append("dataFim", dataFim);
+
+      const res = await api.get(
+        `/api/admin/relatorios/eficiencia-horas/tarefas?${params.toString()}`,
+      );
+
+      // Agrupar por serviço
+      const servicosMap = new Map();
+
+      res.data.forEach((item) => {
+        const servicoId = item.servico_id;
+        if (!servicosMap.has(servicoId)) {
+          servicosMap.set(servicoId, {
+            servico_id: servicoId,
+            cliente_nome: item.cliente_nome,
+            data_inicio_real: item.data_inicio_real,
+            tarefas: [],
+            soma_eficiencia: 0,
+            count_tarefas: 0,
+          });
+        }
+
+        const servico = servicosMap.get(servicoId);
+        const eficiencia = item.eficiencia_percentual
+          ? parseFloat(item.eficiencia_percentual)
+          : null;
+
+        servico.tarefas.push({
+          tarefa_nome: item.tarefa_nome,
+          horas_previstas: parseFloat(item.horas_previstas) || 0,
+          horas_efectivas: item.horas_efectivas
+            ? parseFloat(item.horas_efectivas)
+            : null,
+          desvio: item.desvio ? parseFloat(item.desvio) : 0,
+          eficiencia_percentual: eficiencia,
+        });
+
+        if (eficiencia) {
+          servico.soma_eficiencia += eficiencia;
+          servico.count_tarefas++;
+        }
+      });
+
+      // Calcular média de eficiência e ordenar por data (mais recente primeiro)
+      const resultado = Array.from(servicosMap.values()).map((servico) => ({
+        ...servico,
+        media_eficiencia:
+          servico.count_tarefas > 0
+            ? servico.soma_eficiencia / servico.count_tarefas
+            : null,
+        // Ordenar tarefas por nome (ou por id)
+        tarefas: servico.tarefas.sort((a, b) =>
+          a.tarefa_nome.localeCompare(b.tarefa_nome),
+        ),
+      }));
+
+      // Ordenar serviços por data (mais recente primeiro)
+      resultado.sort(
+        (a, b) => new Date(b.data_inicio_real) - new Date(a.data_inicio_real),
+      );
+
+      setEficienciaPorServico(resultado);
+    } catch (err) {
+      console.error(err);
+      showToast("Erro ao carregar eficiência", "error");
+      setEficienciaPorServico([]);
+    } finally {
+      setCarregandoEficiencia(false);
+    }
+  };
+
+  const buscarTopConsumiveis = async () => {
+    setCarregandoConsumiveis(true);
+    try {
+      const params = new URLSearchParams();
+      if (dataInicio) params.append("dataInicio", dataInicio);
+      if (dataFim) params.append("dataFim", dataFim);
+
+      const res = await api.get(
+        `/api/admin/relatorios/top-consumiveis?${params.toString()}`,
+      );
+
+      // Garantir que os valores são números
+      const dadosConvertidos = res.data.map((item) => ({
+        ...item,
+        quantidade_total: parseFloat(item.quantidade_total) || 0,
+        custo_total: parseFloat(item.custo_total) || 0,
+      }));
+
+      setTopConsumiveis(dadosConvertidos);
+    } catch (err) {
+      console.error(err);
+      showToast("Erro ao carregar top consumíveis", "error");
+      setTopConsumiveis([]);
+    } finally {
+      setCarregandoConsumiveis(false);
+    }
+  };
+
+  useEffect(() => {
+    aplicarFiltros();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div
@@ -177,83 +312,387 @@ function AdminRelatorios() {
                       </p>
                     ) : (
                       <div className="overflow-x-auto">
-                        <table className="min-w-full bg-white border border-gray-200 rounded-lg">
-                          <thead className="bg-gray-50">
+                        <div className="space-y-2">
+                          {rentabilidadeServicos.length === 0 ? (
+                            <p className="text-center text-gray-500 py-8">
+                              Nenhum serviço concluído no período selecionado.
+                            </p>
+                          ) : (
+                            rentabilidadeServicos.map((servico) => {
+                              const isExpanded =
+                                expandedIdRentabilidade === servico.servico_id;
+                              const percentagem =
+                                servico.valor_faturado > 0
+                                  ? (servico.rentabilidade /
+                                      servico.valor_faturado) *
+                                    100
+                                  : 0;
+
+                              return (
+                                <div
+                                  key={servico.servico_id}
+                                  className="border border-gray-200 rounded-lg overflow-hidden"
+                                >
+                                  {/* Cabeçalho do acordeão */}
+                                  <div
+                                    className={`flex flex-wrap justify-between items-center gap-2 p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
+                                    onClick={() =>
+                                      setExpandedIdRentabilidade(
+                                        isExpanded ? null : servico.servico_id,
+                                      )
+                                    }
+                                  >
+                                    <div className="flex flex-col">
+                                      <span className="font-semibold text-gray-800">
+                                        Serviço #{servico.servico_id} -{" "}
+                                        {servico.cliente_nome}
+                                      </span>
+                                      <span className="text-sm text-gray-500">
+                                        {servico.data_inicio_real
+                                          ? new Date(
+                                              servico.data_inicio_real,
+                                            ).toLocaleDateString("pt-PT")
+                                          : "-"}
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-col items-end">
+                                      <span
+                                        className={`text-sm font-bold ${servico.rentabilidade >= 0 ? "text-green-600" : "text-red-600"}`}
+                                      >
+                                        {servico.rentabilidade >= 0 ? "+" : ""}
+                                        {servico.rentabilidade.toFixed(2)} €
+                                      </span>
+                                      <span
+                                        className={`text-xs ${servico.rentabilidade >= 0 ? "text-green-600" : "text-red-600"}`}
+                                      >
+                                        ({percentagem.toFixed(1)}%)
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  {/* Conteúdo do acordeão (expansível) */}
+                                  {isExpanded && (
+                                    <div className="border-t border-gray-200 p-4 bg-gray-50">
+                                      <div className="space-y-2">
+                                        <div className="flex justify-between py-1">
+                                          <span className="text-sm text-gray-600">
+                                            Valor Faturado:
+                                          </span>
+                                          <span className="text-sm font-medium">
+                                            {servico.valor_faturado.toFixed(2)}{" "}
+                                            €
+                                          </span>
+                                        </div>
+                                        <div className="flex justify-between py-1">
+                                          <span className="text-sm text-gray-600">
+                                            Custo Mão de Obra:
+                                          </span>
+                                          <span className="text-sm">
+                                            {servico.custo_mao_obra.toFixed(2)}{" "}
+                                            €
+                                          </span>
+                                        </div>
+                                        <div className="flex justify-between py-1">
+                                          <span className="text-sm text-gray-600">
+                                            Custo Equipamentos:
+                                          </span>
+                                          <span className="text-sm">
+                                            {servico.custo_equipamentos.toFixed(
+                                              2,
+                                            )}{" "}
+                                            €
+                                          </span>
+                                        </div>
+                                        <div className="flex justify-between py-1">
+                                          <span className="text-sm text-gray-600">
+                                            Custo Consumíveis:
+                                          </span>
+                                          <span className="text-sm">
+                                            {servico.custo_consumiveis.toFixed(
+                                              2,
+                                            )}{" "}
+                                            €
+                                          </span>
+                                        </div>
+                                        <div className="border-t border-gray-200 my-2"></div>
+                                        <div className="flex justify-between py-1">
+                                          <span className="text-sm font-semibold text-gray-800">
+                                            Custo Total:
+                                          </span>
+                                          <span className="text-sm font-semibold">
+                                            {servico.custo_total.toFixed(2)} €
+                                          </span>
+                                        </div>
+                                        <div className="flex justify-between py-1">
+                                          <span className="text-sm font-semibold text-gray-800">
+                                            Rentabilidade:
+                                          </span>
+                                          <span
+                                            className={`text-sm font-bold ${servico.rentabilidade >= 0 ? "text-green-600" : "text-red-600"}`}
+                                          >
+                                            {servico.rentabilidade >= 0
+                                              ? "+"
+                                              : ""}
+                                            {servico.rentabilidade.toFixed(2)} €
+                                            ({percentagem.toFixed(1)}%)
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Tabela Rentabilidade por Cliente */}
+                    <div className="mt-8">
+                      <h3 className="font-semibold text-gray-800 mb-3">
+                        Rentabilidade por Cliente
+                      </h3>
+
+                      {carregandoClientes ? (
+                        <p className="text-center text-gray-500 py-8">
+                          A carregar dados...
+                        </p>
+                      ) : rentabilidadeClientes.length === 0 ? (
+                        <p className="text-center text-gray-500 py-8">
+                          Nenhum cliente com serviços concluídos no período.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto rounded-lg border border-gray-200">
+                          <table className="min-w-full bg-white rounded-lg">
+                            <thead className="bg-gray-50 rounded-t-lg">
+                              <tr>
+                                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase rounded-tl-lg">
+                                  Cliente
+                                </th>
+                                <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                  Total Serviços
+                                </th>
+                                <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                  Valor Faturado
+                                </th>
+                                <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                  Custo Total
+                                </th>
+                                <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase rounded-tr-lg">
+                                  Rentabilidade
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-200">
+                              {rentabilidadeClientes.map((cliente, idx) => (
+                                <tr key={idx} className="hover:bg-gray-50">
+                                  <td className="px-4 py-2 text-sm text-gray-800">
+                                    {cliente.cliente_nome}
+                                  </td>
+                                  <td className="px-4 py-2 text-sm text-right">
+                                    {cliente.total_servicos}
+                                  </td>
+                                  <td className="px-4 py-2 text-sm text-right">
+                                    {cliente.valor_faturado.toFixed(2)} €
+                                  </td>
+                                  <td className="px-4 py-2 text-sm text-right">
+                                    {cliente.custo_total.toFixed(2)} €
+                                  </td>
+                                  <td
+                                    className={`px-4 py-2 text-sm text-right font-bold ${cliente.rentabilidade >= 0 ? "text-green-600" : "text-red-600"}`}
+                                  >
+                                    {cliente.rentabilidade >= 0 ? "+" : ""}
+                                    {cliente.rentabilidade.toFixed(2)} €
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {abaAtiva === "eficiencia" && (
+                  <div>
+                    <h3 className="font-semibold text-gray-800 mb-3">
+                      Eficiência por Serviço
+                    </h3>
+
+                    {carregandoEficiencia ? (
+                      <p className="text-center text-gray-500 py-8">
+                        A carregar dados...
+                      </p>
+                    ) : eficienciaPorServico.length === 0 ? (
+                      <p className="text-center text-gray-500 py-8">
+                        Nenhum serviço concluído no período selecionado.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {eficienciaPorServico.map((servico) => {
+                          const isExpanded = expandedId === servico.servico_id;
+                          return (
+                            <div
+                              key={servico.servico_id}
+                              className="border border-gray-200 rounded-lg overflow-hidden"
+                            >
+                              {/* Cabeçalho do acordeão */}
+                              <div
+                                className={`flex flex-wrap justify-between items-center gap-2 p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
+                                onClick={() =>
+                                  setExpandedId(
+                                    isExpanded ? null : servico.servico_id,
+                                  )
+                                }
+                              >
+                                <div className="flex flex-col">
+                                  <span className="font-semibold text-gray-800">
+                                    Serviço #{servico.servico_id} -{" "}
+                                    {servico.cliente_nome}
+                                  </span>
+                                  <span className="text-sm text-gray-500">
+                                    {new Date(
+                                      servico.data_inicio_real,
+                                    ).toLocaleDateString("pt-PT")}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                  <span
+                                    className={`text-sm font-medium ${servico.media_eficiencia >= 80 ? "text-green-600" : servico.media_eficiencia >= 60 ? "text-yellow-600" : "text-red-600"}`}
+                                  >
+                                    Média:{" "}
+                                    {servico.media_eficiencia
+                                      ? `${servico.media_eficiencia.toFixed(1)}%`
+                                      : "-"}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Conteúdo do acordeão (expansível) */}
+                              {isExpanded && (
+                                <div className="border-t border-gray-200 p-4 bg-gray-50">
+                                  <div className="overflow-x-auto">
+                                    <table className="min-w-full bg-white border border-gray-200 rounded-lg">
+                                      <thead className="bg-gray-50">
+                                        <tr>
+                                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                                            Tarefa
+                                          </th>
+                                          <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            Horas Previstas
+                                          </th>
+                                          <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            Horas Efectivas
+                                          </th>
+                                          <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            Desvio
+                                          </th>
+                                          <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                            Eficiência (%)
+                                          </th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-gray-200">
+                                        {servico.tarefas.map((tarefa, idx) => (
+                                          <tr
+                                            key={idx}
+                                            className="hover:bg-gray-50"
+                                          >
+                                            <td className="px-4 py-2 text-sm text-gray-600">
+                                              {tarefa.tarefa_nome}
+                                            </td>
+                                            <td className="px-4 py-2 text-sm text-right">
+                                              {tarefa.horas_previstas.toFixed(
+                                                2,
+                                              )}{" "}
+                                              h
+                                            </td>
+                                            <td className="px-4 py-2 text-sm text-right">
+                                              {tarefa.horas_efectivas
+                                                ? `${tarefa.horas_efectivas.toFixed(2)} h`
+                                                : "-"}
+                                            </td>
+                                            <td className="px-4 py-2 text-sm text-right">
+                                              <span
+                                                className={
+                                                  tarefa.desvio < 0
+                                                    ? "text-green-600"
+                                                    : tarefa.desvio > 0
+                                                      ? "text-red-600"
+                                                      : ""
+                                                }
+                                              >
+                                                {tarefa.desvio > 0
+                                                  ? `+${tarefa.desvio.toFixed(2)}`
+                                                  : tarefa.desvio.toFixed(
+                                                      2,
+                                                    )}{" "}
+                                                h
+                                              </span>
+                                            </td>
+                                            <td className="px-4 py-2 text-sm text-right font-medium">
+                                              {tarefa.eficiencia_percentual
+                                                ? `${tarefa.eficiencia_percentual.toFixed(1)}%`
+                                                : "-"}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {abaAtiva === "consumiveis" && (
+                  <div>
+                    {carregandoConsumiveis ? (
+                      <p className="text-center text-gray-500 py-8">
+                        A carregar dados...
+                      </p>
+                    ) : topConsumiveis.length === 0 ? (
+                      <p className="text-center text-gray-500 py-8">
+                        Nenhum consumível utilizado no período selecionado.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto rounded-lg border border-gray-200">
+                        <table className="min-w-full bg-white rounded-lg">
+                          <thead className="bg-gray-50 rounded-t-lg">
                             <tr>
-                              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                                Serviço
+                              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase rounded-tl-lg">
+                                Consumível
                               </th>
                               <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                                Cliente
-                              </th>
-                              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                                Data Início
-                              </th>
-                              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                                Data Fim
+                                Unidade
                               </th>
                               <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
-                                Valor Faturado
+                                Quantidade Total
                               </th>
-                              <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
-                                Custo MO
-                              </th>
-                              <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
-                                Custo Equip.
-                              </th>
-                              <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
-                                Custo Cons.
-                              </th>
-                              <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                              <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase rounded-tr-lg">
                                 Custo Total
-                              </th>
-                              <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
-                                Rentabilidade
                               </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-200">
-                            {rentabilidadeServicos.map((item, idx) => (
+                            {topConsumiveis.map((item, idx) => (
                               <tr key={idx} className="hover:bg-gray-50">
                                 <td className="px-4 py-2 text-sm text-gray-800">
-                                  #{item.servico_id}
+                                  {item.nome}
                                 </td>
                                 <td className="px-4 py-2 text-sm text-gray-600">
-                                  {item.cliente_nome}
-                                </td>
-                                <td className="px-4 py-2 text-sm text-gray-600">
-                                  {item.data_inicio_real
-                                    ? new Date(
-                                        item.data_inicio_real,
-                                      ).toLocaleDateString("pt-PT")
-                                    : "-"}
-                                </td>
-                                <td className="px-4 py-2 text-sm text-gray-600">
-                                  {item.data_fim_real
-                                    ? new Date(
-                                        item.data_fim_real,
-                                      ).toLocaleDateString("pt-PT")
-                                    : "-"}
+                                  {item.unidade}
                                 </td>
                                 <td className="px-4 py-2 text-sm text-right">
-                                  {item.valor_faturado.toFixed(2)} €
-                                </td>
-                                <td className="px-4 py-2 text-sm text-right">
-                                  {item.custo_mao_obra.toFixed(2)} €
-                                </td>
-                                <td className="px-4 py-2 text-sm text-right">
-                                  {item.custo_equipamentos.toFixed(2)} €
-                                </td>
-                                <td className="px-4 py-2 text-sm text-right">
-                                  {item.custo_consumiveis.toFixed(2)} €
+                                  {item.quantidade_total.toFixed(2)}
                                 </td>
                                 <td className="px-4 py-2 text-sm text-right font-medium">
                                   {item.custo_total.toFixed(2)} €
-                                </td>
-                                <td
-                                  className={`px-4 py-2 text-sm text-right font-bold ${item.rentabilidade >= 0 ? "text-green-600" : "text-red-600"}`}
-                                >
-                                  {item.rentabilidade.toFixed(2)} €
                                 </td>
                               </tr>
                             ))}
@@ -261,16 +700,6 @@ function AdminRelatorios() {
                         </table>
                       </div>
                     )}
-                  </div>
-                )}
-                {abaAtiva === "eficiencia" && (
-                  <div className="text-gray-500 text-center py-8">
-                    Conteúdo da aba Eficiência (Fases 4 e 5)
-                  </div>
-                )}
-                {abaAtiva === "consumiveis" && (
-                  <div className="text-gray-500 text-center py-8">
-                    Conteúdo da aba Top Consumíveis (Fase 6)
                   </div>
                 )}
               </div>
