@@ -42,6 +42,54 @@ async function getTarefasPorServicoParam(servicoParamId) {
   return result.rows;
 }
 
+// GET /api/servicos/funcionario/proximos - lista de próximos serviços do funcionário
+router.get("/funcionario/proximos", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res.status(403).json({ erro: "Apenas funcionários" });
+  }
+
+  try {
+    // Primeiro, buscar os serviços
+    const result = await db.query(
+      `SELECT DISTINCT
+        s.id,
+        s.data_inicio_prevista,
+        s.estado,
+        p.id as pedido_id,
+        p.localizacao,
+        c.id as cliente_id,
+        c.nome as cliente_nome,
+        c.email as cliente_email,
+        c.telefone as cliente_telefone
+       FROM servico s
+       JOIN pedido p ON s.pedido_id = p.id
+       JOIN cliente c ON p.cliente_id = c.id
+       JOIN servico_funcionario sf ON s.id = sf.servico_id
+       WHERE sf.funcionario_id = $1
+         AND s.estado = 'agendado'
+         AND s.data_inicio_prevista >= CURRENT_DATE
+       ORDER BY s.data_inicio_prevista ASC`,
+      [req.user.id],
+    );
+
+    // Para cada serviço, buscar as tarefas separadamente
+    for (let servico of result.rows) {
+      const tarefasRes = await db.query(
+        `SELECT ts.id, ts.descricao, ts.horas_previstas
+         FROM tarefa_servico ts
+         WHERE ts.servico_id = $1`,
+        [servico.id],
+      );
+      servico.tarefas = tarefasRes.rows;
+    }
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao buscar próximos serviços" });
+  }
+});
+
 // 3.2.7.1. POST /api/servicos – criar serviço a partir de pedido aprovado
 router.post("/", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador") {
@@ -595,15 +643,33 @@ router.post("/:servicoId/consumiveis", authenticateToken, async (req, res) => {
 
 // 3.2.7.5. GET /api/servicos/:id – detalhe completo
 router.get("/:id", authenticateToken, async (req, res) => {
-  if (req.user.perfil !== "administrador") {
-    return res.status(403).json({ erro: "Apenas administradores" });
+  // Permitir administradores e funcionários (apenas os seus serviços)
+  if (
+    req.user.perfil !== "administrador" &&
+    req.user.perfil !== "funcionario"
+  ) {
+    return res.status(403).json({ erro: "Não tem permissão" });
   }
+
   const servicoId = parseInt(req.params.id);
   if (isNaN(servicoId)) return res.status(400).json({ erro: "ID inválido" });
+
   try {
-    // Serviço base com cliente
+    // Se for funcionário, verificar se está alocado ao serviço
+    if (req.user.perfil === "funcionario") {
+      const alocado = await db.query(
+        `SELECT 1 FROM servico_funcionario WHERE servico_id = $1 AND funcionario_id = $2`,
+        [servicoId, req.user.id],
+      );
+      if (alocado.rows.length === 0) {
+        return res.status(403).json({ erro: "Não tem acesso a este serviço" });
+      }
+    }
+
+    // Serviço base com cliente e localização
     const servicoRes = await db.query(
-      `SELECT s.*, c.nome as cliente_nome, c.email as cliente_email, c.telefone as cliente_telefone
+      `SELECT s.*, c.nome as cliente_nome, c.email as cliente_email, c.telefone as cliente_telefone,
+              p.localizacao
        FROM servico s
        JOIN pedido p ON s.pedido_id = p.id
        JOIN cliente c ON p.cliente_id = c.id
@@ -651,7 +717,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
       [servicoId],
     );
 
-    // Anomalias do serviço (NOVO)
+    // Anomalias do serviço
     const anomalias = await db.query(
       `SELECT a.id, a.justificacao, a.data_hora, a.foto_url, f.nome as funcionario_nome
        FROM anomalia a
@@ -667,7 +733,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
       funcionarios: funcionarios.rows,
       equipamentos: equipamentos.rows,
       consumiveis: consumiveis.rows,
-      anomalias: anomalias.rows, // NOVO
+      anomalias: anomalias.rows,
     });
   } catch (err) {
     console.error(err);
