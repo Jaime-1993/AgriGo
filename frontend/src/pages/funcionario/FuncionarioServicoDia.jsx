@@ -112,7 +112,6 @@ function FuncionarioServicoDia() {
         setCarregando(false);
       }
     };
-
     fetchServico();
   }, [buscarMorada]);
 
@@ -122,12 +121,12 @@ function FuncionarioServicoDia() {
       return;
     }
 
-    // Abrir modal para tirar foto
-    setModalIniciar({
-      open: true,
-      tarefaId,
-      tarefaNome,
-    });
+    setModalIniciar({ open: true, tarefaId, tarefaNome });
+    setPularConfirmado(false);
+    setFotoAntes(null);
+    setFotoAntesPreview(null);
+    setFotoAntesBase64(null);
+    setFotoAspectRatio(null);
   };
 
   const concluirTarefa = (tarefaId) => {
@@ -148,6 +147,7 @@ function FuncionarioServicoDia() {
       if (!file) return;
 
       setCarregandoFoto(true);
+      setPularConfirmado(false); // reset se já tinha clicado em pular
 
       try {
         const compressedFile = await imageCompression(file, {
@@ -158,11 +158,9 @@ function FuncionarioServicoDia() {
 
         const previewUrl = URL.createObjectURL(compressedFile);
 
-        // Calcular aspect ratio
         const img = new Image();
         img.onload = () => {
-          const aspectRatio = img.width / img.height;
-          setFotoAspectRatio(aspectRatio);
+          setFotoAspectRatio(img.width / img.height);
         };
         img.src = previewUrl;
 
@@ -184,26 +182,21 @@ function FuncionarioServicoDia() {
     input.click();
   };
 
-  const confirmarInicioTarefa = async () => {
-    const { tarefaId, tarefaNome } = modalIniciar;
-
-    try {
-      console.log("Iniciar tarefa:", tarefaId, "com foto:", !!fotoAntesBase64);
-
-      // Fechar modal e limpar tudo
-      fecharModal(); // ← usar a função fecharModal
-
-      // Atualizar estado local
-      setTarefaAtivaId(tarefaId);
-    } catch (err) {
-      console.error(err);
-      alert("Erro ao iniciar tarefa");
-    }
+  // Obter ou criar registo diário
+  const obterRegistoDiario = async () => {
+    const res = await api.get("/api/registo-diario/hoje");
+    return res.data.id;
   };
 
-  const pularFoto = () => {
-    setPularConfirmado(true);
-    // Não fechar o modal
+  // Confirmar início da tarefa
+  const confirmarInicioTarefa = async () => {
+    const { tarefaId } = modalIniciar;
+
+    // Fechar modal e limpar
+    fecharModal();
+
+    // Atualizar estado local (apenas visual, sem BD)
+    setTarefaAtivaId(tarefaId);
   };
 
   const fecharModal = () => {
@@ -213,6 +206,16 @@ function FuncionarioServicoDia() {
     setFotoAntesBase64(null);
     setFotoAspectRatio(null);
     setPularConfirmado(false);
+  };
+
+  const pularFoto = () => {
+    setPularConfirmado(true);
+  };
+
+  const terminarTarefa = (tarefaId) => {
+    // Atualizar estado local
+    setTarefasConcluidas((prev) => [...prev, tarefaId]);
+    setTarefaAtivaId(null);
   };
 
   return (
@@ -418,7 +421,7 @@ function FuncionarioServicoDia() {
                                 )}
                                 {isAtiva && (
                                   <button
-                                    onClick={() => concluirTarefa(tarefa.id)}
+                                    onClick={() => terminarTarefa(tarefa.id)}
                                     className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm"
                                   >
                                     Concluir
@@ -448,35 +451,27 @@ function FuncionarioServicoDia() {
                   </h3>
 
                   {/* Preview da foto */}
-                  <div className="mb-4">
-                    <div
-                      className="bg-gray-100 rounded-lg overflow-hidden"
-                      style={
-                        fotoAspectRatio
-                          ? { aspectRatio: fotoAspectRatio }
-                          : { height: "192px" }
-                      }
-                    >
-                      {carregandoFoto ? (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <p className="text-gray-500">A processar imagem...</p>
-                        </div>
-                      ) : fotoAntesPreview ? (
-                        <img
-                          src={fotoAntesPreview}
-                          alt="Preview"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : pularConfirmado ? (
-                        <div className="w-full h-full flex items-center justify-center text-red-500 font-medium">
-                          ⚠️ Iniciar sem foto
-                        </div>
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-gray-400">
-                          Sem foto
-                        </div>
-                      )}
-                    </div>
+                  <div className="mb-4 flex justify-center">
+                    {carregandoFoto ? (
+                      <div className="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center">
+                        <p className="text-gray-500">A processar imagem...</p>
+                      </div>
+                    ) : fotoAntesPreview ? (
+                      <img
+                        src={fotoAntesPreview}
+                        alt="Preview"
+                        className="rounded-lg max-w-full max-h-96 object-contain"
+                        style={{ display: "block" }}
+                      />
+                    ) : pularConfirmado ? (
+                      <div className="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center text-red-500 font-medium">
+                        ⚠️ Iniciar sem foto
+                      </div>
+                    ) : (
+                      <div className="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center text-gray-400">
+                        Sem foto
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex gap-2 mb-4">

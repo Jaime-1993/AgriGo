@@ -1217,4 +1217,59 @@ router.get("/funcionario/agendados", authenticateToken, async (req, res) => {
   }
 });
 
+// GET /api/servicos/:id/estado-tarefas - obter estado das tarefas (ativa, concluídas)
+router.get("/:id/estado-tarefas", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res.status(403).json({ erro: "Apenas funcionários" });
+  }
+
+  const servicoId = parseInt(req.params.id);
+
+  try {
+    // Verificar se funcionário está alocado
+    const alocado = await db.query(
+      `SELECT 1 FROM servico_funcionario WHERE servico_id = $1 AND funcionario_id = $2`,
+      [servicoId, req.user.id],
+    );
+    if (alocado.rows.length === 0) {
+      return res.status(403).json({ erro: "Não tem acesso a este serviço" });
+    }
+
+    // Buscar tarefa ativa (iniciada mas não terminada)
+    const tarefaAtivaRes = await db.query(
+      `SELECT rt.tarefa_servico_id
+       FROM registo_tarefa rt
+       JOIN tarefa_servico ts ON rt.tarefa_servico_id = ts.id
+       WHERE ts.servico_id = $1
+         AND rt.hora_fim = rt.hora_inicio
+       LIMIT 1`,
+      [servicoId],
+    );
+
+    const tarefaAtiva = tarefaAtivaRes.rows[0]?.tarefa_servico_id || null;
+
+    // Buscar tarefas concluídas (hora_fim > hora_inicio)
+    const tarefasConcluidasRes = await db.query(
+      `SELECT DISTINCT rt.tarefa_servico_id
+       FROM registo_tarefa rt
+       JOIN tarefa_servico ts ON rt.tarefa_servico_id = ts.id
+       WHERE ts.servico_id = $1
+         AND rt.hora_fim > rt.hora_inicio`,
+      [servicoId],
+    );
+
+    const tarefasConcluidasIds = tarefasConcluidasRes.rows.map(
+      (r) => r.tarefa_servico_id,
+    );
+
+    res.json({
+      tarefaAtiva,
+      tarefasConcluidas: tarefasConcluidasIds,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao obter estado das tarefas" });
+  }
+});
+
 module.exports = router;

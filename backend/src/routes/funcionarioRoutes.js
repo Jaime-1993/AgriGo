@@ -482,4 +482,205 @@ router.post(
   },
 );
 
+// POST /api/registo-diario/tarefas - iniciar tarefa
+router.post("/registo-diario/tarefas", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res.status(403).json({ erro: "Apenas funcionários" });
+  }
+
+  const {
+    registo_diario_id,
+    tarefa_servico_id,
+    hora_inicio,
+    foto_antes_base64,
+  } = req.body;
+
+  if (!registo_diario_id || !tarefa_servico_id || !hora_inicio) {
+    return res.status(400).json({ erro: "Dados incompletos" });
+  }
+
+  try {
+    // Verificar se o registo diário pertence ao funcionário
+    const check = await db.query(
+      "SELECT id FROM registo_diario WHERE id = $1 AND funcionario_id = $2",
+      [registo_diario_id, req.user.id],
+    );
+    if (check.rows.length === 0) {
+      return res
+        .status(403)
+        .json({ erro: "Registo diário não pertence ao funcionário" });
+    }
+
+    // TODO: Fase 10 - upload da foto para Cloudinary
+    const fotoUrl = null; // placeholder
+
+    const result = await db.query(
+      `INSERT INTO registo_tarefa (registo_diario_id, tarefa_servico_id, hora_inicio, foto_antes_url)
+       VALUES ($1, $2, $3, $4) RETURNING *`,
+      [registo_diario_id, tarefa_servico_id, hora_inicio, fotoUrl],
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao iniciar tarefa" });
+  }
+});
+
+// GET /api/registo-diario/hoje - obter registo diário de hoje
+router.get("/registo-diario/hoje", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res.status(403).json({ erro: "Apenas funcionários" });
+  }
+
+  const hoje = new Date().toISOString().slice(0, 10);
+
+  try {
+    let result = await db.query(
+      `SELECT id FROM registo_diario 
+       WHERE funcionario_id = $1 AND data = $2`,
+      [req.user.id, hoje],
+    );
+
+    if (result.rows.length === 0) {
+      // Criar registo diário
+      const horaAtual = new Date().toTimeString().slice(0, 8);
+      result = await db.query(
+        `INSERT INTO registo_diario (funcionario_id, data, hora_inicio, hora_fim)
+         VALUES ($1, $2, $3, $3) RETURNING id`,
+        [req.user.id, hoje, horaAtual],
+      );
+    }
+
+    res.json({ id: result.rows[0].id });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao obter registo diário" });
+  }
+});
+
+// POST /api/registo-tarefa/iniciar - iniciar tarefa
+router.post("/registo-tarefa/iniciar", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res.status(403).json({ erro: "Apenas funcionários" });
+  }
+
+  const {
+    registo_diario_id,
+    tarefa_servico_id,
+    hora_inicio,
+    foto_antes_base64,
+  } = req.body;
+
+  if (!registo_diario_id || !tarefa_servico_id || !hora_inicio) {
+    return res.status(400).json({ erro: "Dados incompletos" });
+  }
+
+  try {
+    // Verificar se o registo diário pertence ao funcionário
+    const check = await db.query(
+      "SELECT id FROM registo_diario WHERE id = $1 AND funcionario_id = $2",
+      [registo_diario_id, req.user.id],
+    );
+    if (check.rows.length === 0) {
+      return res
+        .status(403)
+        .json({ erro: "Registo diário não pertence ao funcionário" });
+    }
+
+    // TODO: Fase 10 - upload da foto para Cloudinary
+    const fotoUrl = null;
+
+    const result = await db.query(
+      `INSERT INTO registo_tarefa (registo_diario_id, tarefa_servico_id, hora_inicio, hora_fim, foto_antes_url)
+       VALUES ($1, $2, $3, $3, $4) RETURNING *`,
+      [registo_diario_id, tarefa_servico_id, hora_inicio, fotoUrl],
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao iniciar tarefa" });
+  }
+});
+
+// PUT /api/registo-tarefa/:id/terminar - terminar tarefa
+router.put(
+  "/registo-tarefa/:id/terminar",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "funcionario") {
+      return res.status(403).json({ erro: "Apenas funcionários" });
+    }
+
+    const registoTarefaId = parseInt(req.params.id);
+    const { hora_fim, foto_depois_base64 } = req.body;
+
+    if (!hora_fim) {
+      return res.status(400).json({ erro: "hora_fim é obrigatória" });
+    }
+
+    try {
+      // Verificar se o registo pertence ao funcionário
+      const check = await db.query(
+        `SELECT rt.id, rt.tarefa_servico_id, rt.hora_inicio
+       FROM registo_tarefa rt
+       JOIN registo_diario rd ON rt.registo_diario_id = rd.id
+       WHERE rt.id = $1 AND rd.funcionario_id = $2`,
+        [registoTarefaId, req.user.id],
+      );
+
+      if (check.rows.length === 0) {
+        return res
+          .status(403)
+          .json({ erro: "Tarefa não pertence ao funcionário" });
+      }
+
+      const tarefaServicoId = check.rows[0].tarefa_servico_id;
+      const horaInicio = check.rows[0].hora_inicio;
+
+      // Calcular duração
+      const duracao =
+        (new Date(`1970-01-01T${hora_fim}Z`) -
+          new Date(`1970-01-01T${horaInicio}Z`)) /
+        (1000 * 3600);
+
+      if (duracao <= 0) {
+        return res
+          .status(400)
+          .json({ erro: "Hora fim deve ser superior à hora início" });
+      }
+
+      // TODO: Fase 10 - upload da foto para Cloudinary
+      const fotoUrl = null;
+
+      await db.query("BEGIN");
+
+      // Atualizar registo_tarefa
+      await db.query(
+        `UPDATE registo_tarefa
+       SET hora_fim = $1, foto_depois_url = $2
+       WHERE id = $3`,
+        [hora_fim, fotoUrl, registoTarefaId],
+      );
+
+      // Atualizar horas_efectivas na tarefa_servico
+      await db.query(
+        `UPDATE tarefa_servico
+       SET horas_efectivas = COALESCE(horas_efectivas, 0) + $1
+       WHERE id = $2`,
+        [duracao, tarefaServicoId],
+      );
+
+      await db.query("COMMIT");
+
+      res.json({ mensagem: "Tarefa concluída com sucesso" });
+    } catch (err) {
+      await db.query("ROLLBACK");
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao terminar tarefa" });
+    }
+  },
+);
+
 module.exports = router;
