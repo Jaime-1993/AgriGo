@@ -665,7 +665,7 @@ function AdminCatalogosServicos() {
                                 e.stopPropagation();
                                 await iniciarEdicao(servico);
                               }}
-                              className="bg-green-800 hover:bg-green-900 text-white px-3 py-1 rounded-lg text-sm"
+                              className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded-lg text-sm"
                             >
                               Editar
                             </button>
@@ -788,21 +788,6 @@ function AdminCatalogosServicos() {
                               <div className="flex justify-end gap-2 pt-4 border-t">
                                 <button
                                   onClick={() => {
-                                    setEditandoId(null);
-                                    setServicoEditando(null);
-                                  }}
-                                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
-                                >
-                                  Cancelar
-                                </button>
-                                <button
-                                  onClick={() => guardarServico(servico.id)}
-                                  className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
-                                >
-                                  Guardar
-                                </button>
-                                <button
-                                  onClick={() => {
                                     console.log(
                                       "Botão Eliminar clicado para serviço:",
                                       servico.id,
@@ -812,6 +797,21 @@ function AdminCatalogosServicos() {
                                   className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
                                 >
                                   Eliminar serviço
+                                </button>
+                                <button
+                                  onClick={() => guardarServico(servico.id)}
+                                  className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                                >
+                                  Guardar
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setEditandoId(null);
+                                    setServicoEditando(null);
+                                  }}
+                                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                                >
+                                  Cancelar
                                 </button>
                               </div>
                             </div>
@@ -939,6 +939,12 @@ function AdminCatalogosServicos() {
 
                   <div className="flex justify-end gap-2 mt-4">
                     <button
+                      onClick={adicionarTarefasAoServico}
+                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                    >
+                      Adicionar
+                    </button>
+                    <button
                       onClick={() => {
                         setModalAdicionarTarefa({
                           open: false,
@@ -950,12 +956,6 @@ function AdminCatalogosServicos() {
                       className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
                     >
                       Cancelar
-                    </button>
-                    <button
-                      onClick={adicionarTarefasAoServico}
-                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
-                    >
-                      Adicionar
                     </button>
                   </div>
                 </div>
@@ -1067,6 +1067,13 @@ function AdminCatalogosServicos() {
 
                   <div className="flex justify-end gap-2 mt-6">
                     <button
+                      onClick={criarNovoServico}
+                      disabled={carregandoCriacao}
+                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900 disabled:opacity-50"
+                    >
+                      {carregandoCriacao ? "A criar..." : "Criar Serviço"}
+                    </button>
+                    <button
                       onClick={() => {
                         setModalNovoServico({ open: false });
                         setNovoServicoForm({ nome: "", descricao: "" });
@@ -1075,13 +1082,6 @@ function AdminCatalogosServicos() {
                       className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
                     >
                       Cancelar
-                    </button>
-                    <button
-                      onClick={criarNovoServico}
-                      disabled={carregandoCriacao}
-                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900 disabled:opacity-50"
-                    >
-                      {carregandoCriacao ? "A criar..." : "Criar Serviço"}
                     </button>
                   </div>
                 </div>
@@ -1095,7 +1095,7 @@ function AdminCatalogosServicos() {
                   {/* Cabeçalho fixo */}
                   <div className="p-6 pb-0">
                     <div className="flex justify-between items-center mb-4">
-                      <h3 className="text-xl font-bold">Gerir Tarefas</h3>
+                      <h3 className="text-xl font-bold">Editar Tarefas</h3>
                       <button
                         onClick={() => setModalNovaTarefa({ open: true })}
                         className="bg-green-800 hover:bg-green-900 text-white px-3 py-1 rounded-lg text-sm"
@@ -1219,16 +1219,16 @@ function AdminCatalogosServicos() {
                                   </div>
                                   <div className="flex justify-end gap-2 mt-2">
                                     <button
-                                      onClick={cancelarEdicaoTarefa}
-                                      className="px-3 py-1 border rounded text-sm"
-                                    >
-                                      Cancelar
-                                    </button>
-                                    <button
                                       onClick={guardarTarefa}
                                       className="px-3 py-1 bg-green-800 text-white rounded text-sm"
                                     >
                                       Guardar
+                                    </button>
+                                    <button
+                                      onClick={cancelarEdicaoTarefa}
+                                      className="px-3 py-1 border rounded text-sm"
+                                    >
+                                      Cancelar
                                     </button>
                                   </div>
                                 </div>
@@ -1406,8 +1406,9 @@ function AdminCatalogosServicos() {
 
           {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
-            Protótipo académico desenvolvido no âmbito do projeto final de
-            curso...
+            Protótipo académico desenvolvido no âmbito do projeto final de curso
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </div>
         </div>
       </div>

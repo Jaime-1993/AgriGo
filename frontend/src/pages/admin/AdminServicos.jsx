@@ -76,33 +76,33 @@ function AdminServicos() {
               <>
                 {/* Cartões de indicadores */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <div className="bg-purple-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-purple-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {indicadores.servicosPorAgendar}
                     </div>
-                    <div className="text-sm text-purple-600">
+                    <div className="text-sm text-stone-700">
                       Serviços por agendar
                     </div>
                   </div>
-                  <div className="bg-indigo-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-indigo-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {indicadores.servicosAgendados}
                     </div>
-                    <div className="text-sm text-indigo-600">
+                    <div className="text-sm text-stone-700">
                       Serviços agendados
                     </div>
                   </div>
-                  <div className="bg-orange-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-orange-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {indicadores.servicosEmExecucao}
                     </div>
-                    <div className="text-sm text-orange-600">
+                    <div className="text-sm text-stone-700">
                       Serviços em execução
                     </div>
                   </div>
                 </div>
 
-                {/* Botões de navegação (sem ação ainda) */}
+                {/* Botões de navegação */}
                 <div className="flex flex-col sm:flex-row gap-4 mt-4">
                   <button
                     onClick={() => navigate("/administrador/servicos/agendar")}
@@ -112,7 +112,7 @@ function AdminServicos() {
                       Agendar serviço
                     </h4>
                     <p className="text-green-700">
-                      Criar serviço a partir de pedido aprovado
+                      Criar serviço a partir de pedidos
                     </p>
                   </button>
 
@@ -145,8 +145,9 @@ function AdminServicos() {
           </div>
 
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
-            Protótipo académico desenvolvido no âmbito do projeto final de
-            curso...
+            Protótipo académico desenvolvido no âmbito do projeto final de curso
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </div>
         </div>
       </div>

@@ -426,8 +426,9 @@ function AdminPedidosPendentes() {
             )}
           </div>
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
-            Protótipo académico desenvolvido no âmbito do projeto final de
-            curso...
+            Protótipo académico desenvolvido no âmbito do projeto final de curso
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </div>
         </div>
       </div>
@@ -573,7 +574,7 @@ function AdminPedidosPendentes() {
                     </div>
                     <button
                       onClick={handleAddServico}
-                      className="bg-green-600 text-white px-3 py-1 rounded text-sm mt-3"
+                      className="bg-green-800 text-white px-3 py-1 rounded text-sm mt-3"
                     >
                       + Adicionar
                     </button>
@@ -600,18 +601,18 @@ function AdminPedidosPendentes() {
 
                 <div className="flex justify-end gap-2 mt-4">
                   <button
+                    onClick={handleEnviarOrcamento}
+                    className="px-4 py-2 bg-green-800 text-white rounded-lg"
+                  >
+                    Enviar Orçamento
+                  </button>
+                  <button
                     onClick={() =>
                       setModalOrcamento({ open: false, pedido: null })
                     }
                     className="px-4 py-2 border rounded-lg"
                   >
                     Cancelar
-                  </button>
-                  <button
-                    onClick={handleEnviarOrcamento}
-                    className="px-4 py-2 bg-green-800 text-white rounded-lg"
-                  >
-                    Enviar Orçamento
                   </button>
                 </div>
               </div>

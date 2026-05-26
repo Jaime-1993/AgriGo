@@ -139,7 +139,10 @@ function AdminPedidosAguardamAprovacao() {
                                 {pedido.servicos &&
                                   pedido.servicos.map((s) => (
                                     <li key={s.servico_parametrizado_id}>
-                                      {s.nome} – {s.quantidade} {s.servico_parametrizado_id === 999 ? "horas" : "m²"}
+                                      {s.nome} – {s.quantidade}{" "}
+                                      {s.servico_parametrizado_id === 999
+                                        ? "horas"
+                                        : "m²"}
                                     </li>
                                   ))}
                               </ul>
@@ -273,8 +276,9 @@ function AdminPedidosAguardamAprovacao() {
           </div>
 
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
-            Protótipo académico desenvolvido no âmbito do projeto final de
-            curso...
+            Protótipo académico desenvolvido no âmbito do projeto final de curso
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </div>
         </div>
       </div>

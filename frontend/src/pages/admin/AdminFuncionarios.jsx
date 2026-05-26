@@ -442,15 +442,6 @@ function AdminFuncionarios() {
                                 {/* Botões */}
                                 <div className="flex flex-wrap justify-end gap-2 pt-2">
                                   <button
-                                    onClick={() => {
-                                      setEditandoId(null);
-                                      setFuncionarioEditando(null);
-                                    }}
-                                    className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
-                                  >
-                                    Cancelar
-                                  </button>
-                                  <button
                                     onClick={() =>
                                       resetPassword(
                                         funcionario.id,
@@ -476,6 +467,15 @@ function AdminFuncionarios() {
                                     className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
                                   >
                                     Guardar
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      setEditandoId(null);
+                                      setFuncionarioEditando(null);
+                                    }}
+                                    className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                                  >
+                                    Cancelar
                                   </button>
                                 </div>
                               </div>
@@ -648,6 +648,12 @@ function AdminFuncionarios() {
 
                   <div className="flex justify-end gap-2 mt-6">
                     <button
+                      onClick={criarFuncionario}
+                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                    >
+                      Criar Funcionário
+                    </button>
+                    <button
                       onClick={() => {
                         setModalNovo({ open: false });
                         setNovoFuncionarioForm({
@@ -660,12 +666,6 @@ function AdminFuncionarios() {
                       className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
                     >
                       Cancelar
-                    </button>
-                    <button
-                      onClick={criarFuncionario}
-                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
-                    >
-                      Criar Funcionário
                     </button>
                   </div>
                 </div>
@@ -724,8 +724,9 @@ function AdminFuncionarios() {
 
           {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
-            Protótipo académico desenvolvido no âmbito do projeto final de
-            curso...
+            Protótipo académico desenvolvido no âmbito do projeto final de curso
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </div>
         </div>
       </div>

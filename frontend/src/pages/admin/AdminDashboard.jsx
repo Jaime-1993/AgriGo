@@ -88,59 +88,59 @@ function AdminDashboard() {
               <p className="text-center text-gray-500">A carregar dados...</p>
             ) : (
               <>
-                {/* Cartões de indicadores (agora com cinco itens) */}
+                {/* Cartões de indicadores */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
-                  <div className="bg-blue-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-blue-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {indicadores.pedidosPendentes}
                     </div>
-                    <div className="text-sm text-blue-600">
+                    <div className="text-sm text-stone-700">
                       Pedidos pendentes de orçamento
                     </div>
                   </div>
-                  <div className="bg-yellow-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-yellow-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {indicadores.orcamentosAguardam}
                     </div>
-                    <div className="text-sm text-yellow-600">
+                    <div className="text-sm text-stone-700">
                       Orçamentos a aguardar aprovação
                     </div>
                   </div>
-                  <div className="bg-red-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-red-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {indicadores.orcamentosRejeitados}
                     </div>
-                    <div className="text-sm text-red-600">
+                    <div className="text-sm text-stone-700">
                       Orçamentos rejeitados
                     </div>
                   </div>
-                  <div className="bg-purple-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-purple-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {indicadores.servicosPorAgendar}
                     </div>
-                    <div className="text-sm text-purple-600">
+                    <div className="text-sm text-stone-700">
                       Serviços por agendar
                     </div>
                   </div>
-                  <div className="bg-indigo-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-indigo-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {indicadores.servicosAgendados}
                     </div>
-                    <div className="text-sm text-indigo-600">
+                    <div className="text-sm text-stone-700">
                       Serviços agendados
                     </div>
                   </div>
-                  <div className="bg-orange-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-orange-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {indicadores.servicosEmExecucao}
                     </div>
-                    <div className="text-sm text-orange-600">
+                    <div className="text-sm text-stone-700">
                       Serviços em execução
                     </div>
                   </div>
                 </div>
 
-                {/* Botões de navegação (sem ação ainda) */}
+                {/* Botões de navegação */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                   <button
                     onClick={() => navigate("/administrador/pedidos")}
@@ -161,31 +161,32 @@ function AdminDashboard() {
                     <p className="text-green-700">Gerir serviços e alocações</p>
                   </button>
                 </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
                   <button
                     onClick={() => navigate("/administrador/catalogos")}
-                    className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition"
+                    className="bg-green-100 hover:bg-green-200 p-4 rounded-xl shadow text-center transition"
                   >
-                    <h4 className="font-bold text-gray-800">Catálogos</h4>
-                    <p className="text-sm text-gray-600">
+                    <h4 className="font-bold text-green-800">Catálogos</h4>
+                    <p className="text-sm text-green-700">
                       Serviços, tarefas, equipamentos...
                     </p>
                   </button>
                   <button
                     onClick={() => navigate("/administrador/funcionarios")}
-                    className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition"
+                    className="bg-green-100 hover:bg-green-200 p-4 rounded-xl shadow text-center transition"
                   >
-                    <h4 className="font-bold text-gray-800">Funcionários</h4>
-                    <p className="text-sm text-gray-600">
+                    <h4 className="font-bold text-green-800">Funcionários</h4>
+                    <p className="text-sm text-green-700">
                       Gestão de colaboradores
                     </p>
                   </button>
                   <button
                     onClick={() => navigate("/administrador/relatorios")}
-                    className="bg-gray-100 hover:bg-gray-200 p-4 rounded-xl shadow text-center transition"
+                    className="bg-green-100 hover:bg-green-200 p-4 rounded-xl shadow text-center transition"
                   >
-                    <h4 className="font-bold text-gray-800">Relatórios</h4>
-                    <p className="text-sm text-gray-600">
+                    <h4 className="font-bold text-green-800">Relatórios</h4>
+                    <p className="text-sm text-green-700">
                       Análises e estatísticas
                     </p>
                   </button>

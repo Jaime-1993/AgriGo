@@ -399,13 +399,12 @@ function AdminCatalogosEquipamentos() {
 
                                 <div className="flex justify-end gap-2 pt-2">
                                   <button
-                                    onClick={() => {
-                                      setEditandoId(null);
-                                      setEquipamentoEditando(null);
-                                    }}
-                                    className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                                    onClick={() =>
+                                      eliminarEquipamento(equipamento.id)
+                                    }
+                                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
                                   >
-                                    Cancelar
+                                    Eliminar
                                   </button>
                                   <button
                                     onClick={() =>
@@ -416,12 +415,13 @@ function AdminCatalogosEquipamentos() {
                                     Guardar
                                   </button>
                                   <button
-                                    onClick={() =>
-                                      eliminarEquipamento(equipamento.id)
-                                    }
-                                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                                    onClick={() => {
+                                      setEditandoId(null);
+                                      setEquipamentoEditando(null);
+                                    }}
+                                    className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
                                   >
-                                    Eliminar
+                                    Cancelar
                                   </button>
                                 </div>
                               </div>
@@ -565,6 +565,12 @@ function AdminCatalogosEquipamentos() {
 
                   <div className="flex justify-end gap-2 mt-6">
                     <button
+                      onClick={criarEquipamento}
+                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                    >
+                      Criar Equipamento
+                    </button>
+                    <button
                       onClick={() => {
                         setModalNovo({ open: false });
                         setNovoEquipamentoForm({
@@ -578,12 +584,6 @@ function AdminCatalogosEquipamentos() {
                     >
                       Cancelar
                     </button>
-                    <button
-                      onClick={criarEquipamento}
-                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
-                    >
-                      Criar Equipamento
-                    </button>
                   </div>
                 </div>
               </div>
@@ -592,8 +592,9 @@ function AdminCatalogosEquipamentos() {
 
           {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
-            Protótipo académico desenvolvido no âmbito do projeto final de
-            curso...
+            Protótipo académico desenvolvido no âmbito do projeto final de curso
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </div>
         </div>
       </div>
