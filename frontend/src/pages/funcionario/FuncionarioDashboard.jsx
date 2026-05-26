@@ -86,17 +86,17 @@ function FuncionarioDashboard() {
               <>
                 {/* Cards de indicadores */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="bg-blue-50 p-4 rounded-xl shadow text-center">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
                     {proximoServico ? (
                       <>
-                        <div className="text-sm text-blue-600 mb-1">
+                        <div className="text-sm text-stone-700 mb-1">
                           Próximo serviço
                         </div>
-                        <div className="text-xl font-bold text-blue-800">
+                        <div className="text-xl font-bold text-stone-800">
                           {proximoServico.nome ||
                             `Serviço #${proximoServico.id}`}
                         </div>
-                        <div className="text-sm text-blue-600">
+                        <div className="text-sm text-stone-700">
                           {new Date(proximoServico.data).toLocaleDateString(
                             "pt-PT",
                           )}
@@ -104,21 +104,21 @@ function FuncionarioDashboard() {
                       </>
                     ) : (
                       <>
-                        <div className="text-3xl font-bold text-blue-800">
+                        <div className="text-3xl font-bold text-stone-800">
                           0
                         </div>
-                        <div className="text-sm text-blue-600">
+                        <div className="text-sm text-stone-700">
                           Próximo serviço
                         </div>
                       </>
                     )}
                   </div>
 
-                  <div className="bg-purple-50 p-4 rounded-xl shadow text-center">
-                    <div className="text-3xl font-bold text-purple-800">
+                  <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
+                    <div className="text-3xl font-bold text-stone-800">
                       {totalAgendados}
                     </div>
-                    <div className="text-sm text-purple-600">
+                    <div className="text-sm text-stone-700">
                       Serviços agendados
                     </div>
                   </div>
@@ -160,8 +160,9 @@ function FuncionarioDashboard() {
 
           {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
-            Protótipo académico desenvolvido no âmbito do projeto final de
-            curso...
+            Protótipo académico desenvolvido no âmbito do projeto final de curso
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </div>
         </div>
       </div>

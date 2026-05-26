@@ -99,6 +99,15 @@ function CriarPedido() {
     fetchServicos();
   }, []);
 
+  useEffect(() => {
+    if (morada) {
+      // Usar setTimeout para evitar o warning de setState dentro do effect
+      setTimeout(() => {
+        setEnderecoPesquisa(morada);
+      }, 0);
+    }
+  }, [morada]);
+
   const handleServicoChange = (servicoId, checked) => {
     if (checked) {
       setSelectedServicos([

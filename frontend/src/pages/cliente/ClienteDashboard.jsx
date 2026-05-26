@@ -1,8 +1,8 @@
-import { useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
-import AuthContext from '../../contexts/AuthContext';
-import fundo from '../../assets/fundo.jpg';
-import logo from '../../assets/logo.png';
+import { useContext } from "react";
+import { useNavigate } from "react-router-dom";
+import AuthContext from "../../contexts/AuthContext";
+import fundo from "../../assets/fundo.jpg";
+import logo from "../../assets/logo.png";
 
 function ClienteDashboard() {
   const { user, logout } = useContext(AuthContext);
@@ -10,13 +10,16 @@ function ClienteDashboard() {
 
   const handleLogout = () => {
     logout();
-    navigate('/login');
+    navigate("/login");
   };
 
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${fundo})`, backgroundAttachment: 'fixed' }}
+      style={{
+        backgroundImage: `url(${fundo})`,
+        backgroundAttachment: "fixed",
+      }}
     >
       <div className="absolute inset-0 bg-black/50"></div>
 
@@ -38,7 +41,7 @@ function ClienteDashboard() {
             {/* Saudação e logout */}
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
               <h3 className="text-2xl font-semibold text-gray-800 text-center sm:text-left">
-                Bem‑vindo(a), {user?.nome || 'Cliente'}!
+                Bem‑vindo(a), {user?.nome || "Cliente"}!
               </h3>
               <button
                 onClick={handleLogout}
@@ -48,21 +51,26 @@ function ClienteDashboard() {
               </button>
             </div>
 
-            {/* Cartões: altura menor em mobile (h-56), maior em desktop (md:h-72) */}
-            <div className="flex flex-col md:flex-row justify-evenly items-center gap-y-4">
+            {/* Botões de navegação */}
+            <div className="flex flex-col sm:flex-row gap-4 mt-4">
               <button
-                onClick={() => navigate('/cliente/pedidos/novo')}
-                className="w-full md:w-56 h-56 md:h-72 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition shadow-sm flex flex-col items-center justify-center"
+                onClick={() => navigate("/cliente/pedidos/novo")}
+                className="flex-1 bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition"
               >
-                <h4 className="text-xl font-semibold text-green-800">Criar Pedido</h4>
-                <p className="text-gray-500 text-sm mt-1">Solicite um novo serviço</p>
+                <h4 className="text-xl font-bold text-green-800">
+                  Criar Pedido
+                </h4>
+                <p className="text-green-700">Solicite um novo serviço</p>
               </button>
+
               <button
-                onClick={() => navigate('/cliente/pedidos')}
-                className="w-full md:w-56 h-56 md:h-72 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition shadow-sm flex flex-col items-center justify-center"
+                onClick={() => navigate("/cliente/pedidos")}
+                className="flex-1 bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition"
               >
-                <h4 className="text-xl font-semibold text-green-800">Consultar Pedidos</h4>
-                <p className="text-gray-500 text-sm mt-1">Acompanhe os seus pedidos</p>
+                <h4 className="text-xl font-bold text-green-800">
+                  Consultar Pedidos
+                </h4>
+                <p className="text-green-700">Acompanhe os seus pedidos</p>
               </button>
             </div>
           </div>
@@ -70,7 +78,8 @@ function ClienteDashboard() {
           {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
             Protótipo académico desenvolvido no âmbito do projeto final de curso
-            de Licenciatura em Engenharia Informática para a Universidade Aberta.
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </div>
         </div>
       </div>

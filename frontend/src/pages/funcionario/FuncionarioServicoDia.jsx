@@ -980,7 +980,10 @@ function FuncionarioServicoDia() {
                           A obter morada...
                         </p>
                       ) : morada ? (
-                        <p className="text-sm text-gray-700 mb-2">{morada}</p>
+                        <p className="text-sm text-gray-700 mb-2">
+                          <span className="font-semibold">Morada:</span>{" "}
+                          {morada}
+                        </p>
                       ) : (
                         <p className="text-sm text-gray-500 mb-2">
                           Coordenadas: {servico.localizacao || "—"}
@@ -1629,8 +1632,9 @@ function FuncionarioServicoDia() {
 
           {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
-            Protótipo académico desenvolvido no âmbito do projeto final de
-            curso...
+            Protótipo académico desenvolvido no âmbito do projeto final de curso
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </div>
         </div>
       </div>
