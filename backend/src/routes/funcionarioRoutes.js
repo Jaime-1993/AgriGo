@@ -3,6 +3,8 @@ const router = express.Router();
 const db = require("../config/db");
 const authenticateToken = require("../middlewares/authMiddleware");
 
+const { uploadToCloudinary } = require("../services/cloudinaryService");
+
 // Helper: verificar se o funcionário está alocado ao serviço na data atual
 async function isFuncionarioAlocado(funcionarioId, servicoId) {
   const hoje = new Date().toISOString().slice(0, 10);
@@ -588,16 +590,28 @@ router.post("/registo-tarefa/iniciar", authenticateToken, async (req, res) => {
         .json({ erro: "Registo diário não pertence ao funcionário" });
     }
 
-    // TODO: Fase 10 - upload da foto para Cloudinary
-    const fotoUrl = null;
+    let fotoUrl = null;
+    if (foto_antes_base64) {
+      try {
+        const { uploadToCloudinary } = require("../services/cloudinaryService");
+        fotoUrl = await uploadToCloudinary(foto_antes_base64);
+        console.log("URL da foto antes:", fotoUrl);
+      } catch (err) {
+        console.error("Erro no upload da foto:", err);
+      }
+    }
 
-    const result = await db.query(
-      `INSERT INTO registo_tarefa (registo_diario_id, tarefa_servico_id, hora_inicio, hora_fim, foto_antes_url)
-       VALUES ($1, $2, $3, $3, $4) RETURNING *`,
-      [registo_diario_id, tarefa_servico_id, hora_inicio, fotoUrl],
-    );
+    // COMENTADO: não guardar na BD por agora
+    // const result = await db.query(
+    //   `INSERT INTO registo_tarefa (registo_diario_id, tarefa_servico_id, hora_inicio, hora_fim, foto_antes_url)
+    //    VALUES ($1, $2, $3, $3, $4) RETURNING *`,
+    //   [registo_diario_id, tarefa_servico_id, hora_inicio, fotoUrl],
+    // );
 
-    res.status(201).json(result.rows[0]);
+    res.status(201).json({
+      message: "Foto enviada para Cloudinary (não guardada na BD)",
+      foto_url: fotoUrl,
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ erro: "Erro ao iniciar tarefa" });
@@ -682,5 +696,25 @@ router.put(
     }
   },
 );
+
+// GET /api/consumiveis - listar consumíveis para funcionários
+router.get("/consumiveis", authenticateToken, async (req, res) => {
+  if (
+    req.user.perfil !== "funcionario" &&
+    req.user.perfil !== "administrador"
+  ) {
+    return res.status(403).json({ erro: "Sem permissão" });
+  }
+
+  try {
+    const result = await db.query(
+      "SELECT id, nome, unidade, quantidade_stock, custo_unitario FROM consumivel ORDER BY nome",
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao listar consumíveis" });
+  }
+});
 
 module.exports = router;

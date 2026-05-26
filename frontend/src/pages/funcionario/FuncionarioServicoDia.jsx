@@ -65,6 +65,76 @@ function FuncionarioServicoDia() {
   const [carregandoFoto, setCarregandoFoto] = useState(false);
   const [fotoAspectRatio, setFotoAspectRatio] = useState(null);
   const [pularConfirmado, setPularConfirmado] = useState(false);
+  const [modalPausa, setModalPausa] = useState({
+    open: false,
+    tarefaId: null,
+  });
+  const [pausaAtiva, setPausaAtiva] = useState(false);
+  const [pausasRegistadas, setPausasRegistadas] = useState([]);
+  const [pausaForm, setPausaForm] = useState({
+    tipo: "almoço",
+    observacao: "",
+  });
+  const [modalAnomalia, setModalAnomalia] = useState({
+    open: false,
+    tarefaId: null,
+    tarefaNome: "",
+  });
+  const [anomaliaForm, setAnomaliaForm] = useState({
+    justificacao: "",
+    fotoBase64: null,
+    fotoPreview: null,
+    fotoUrlFake: null,
+  });
+  const [anomaliasRegistadas, setAnomaliasRegistadas] = useState([]);
+  const [carregandoFotoAnomalia, setCarregandoFotoAnomalia] = useState(false);
+  const [toastAnomalia, setToastAnomalia] = useState({
+    open: false,
+    message: "",
+    type: "", // "success" ou "error"
+  });
+  const [modalConsumiveis, setModalConsumiveis] = useState({
+    open: false,
+    tarefaId: null,
+    tarefaNome: "",
+  });
+  const [listaConsumiveis, setListaConsumiveis] = useState([]);
+  const [quantidadesConsumiveis, setQuantidadesConsumiveis] = useState({});
+  const [consumosRegistados, setConsumosRegistados] = useState([]);
+  const [carregandoConsumiveis, setCarregandoConsumiveis] = useState(false);
+  const [modalTerminar, setModalTerminar] = useState({
+    open: false,
+    tarefaId: null,
+    tarefaNome: "",
+  });
+  const [fotoDepoisPreview, setFotoDepoisPreview] = useState(null);
+  const [fotoDepoisBase64, setFotoDepoisBase64] = useState(null);
+  const [fotoDepoisUrlFake, setFotoDepoisUrlFake] = useState(null);
+  const [carregandoFotoDepois, setCarregandoFotoDepois] = useState(false);
+  const [pularConfirmadoTerminar, setPularConfirmadoTerminar] = useState(false);
+  const [servicoConcluido, setServicoConcluido] = useState(false);
+  const [toast, setToast] = useState({
+    open: false,
+    message: "",
+    type: "", // "success" ou "error"
+  });
+  const [toastConsumiveis, setToastConsumiveis] = useState({
+    open: false,
+    message: "",
+    type: "",
+  });
+
+  const abrirModalTerminar = (tarefaId, tarefaNome) => {
+    setModalTerminar({
+      open: true,
+      tarefaId: tarefaId,
+      tarefaNome: tarefaNome,
+    });
+    setFotoDepoisPreview(null);
+    setFotoDepoisBase64(null);
+    setFotoDepoisUrlFake(null);
+    setPularConfirmadoTerminar(false);
+  };
 
   const buscarMorada = useCallback(
     async (coordenadas) => {
@@ -114,6 +184,32 @@ function FuncionarioServicoDia() {
     };
     fetchServico();
   }, [buscarMorada]);
+
+  useEffect(() => {
+    // Verificar se o serviço existe e tem tarefas
+    if (!servico || !servico.tarefas || servico.tarefas.length === 0) {
+      return;
+    }
+
+    // Verificar se todas as tarefas estão concluídas
+    const todasConcluidas = tarefasConcluidas.length === servico.tarefas.length;
+
+    if (todasConcluidas && !servicoConcluido) {
+      setServicoConcluido(true);
+
+      // Mostrar toast de sucesso
+      setToast({
+        open: true,
+        message: "Serviço concluído com sucesso! A redirecionar...",
+        type: "success",
+      });
+
+      // Redirecionar após 3 segundos
+      setTimeout(() => {
+        navigate("/funcionario");
+      }, 3000);
+    }
+  }, [tarefasConcluidas, servico, servicoConcluido, navigate]);
 
   const iniciarTarefa = (tarefaId, tarefaNome) => {
     if (tarefaAtivaId !== null) {
@@ -192,11 +288,41 @@ function FuncionarioServicoDia() {
   const confirmarInicioTarefa = async () => {
     const { tarefaId } = modalIniciar;
 
-    // Fechar modal e limpar
-    fecharModal();
+    // Obter ou criar registo diário
+    let registoDiarioId;
+    try {
+      const res = await api.get("/api/registo-diario/hoje");
+      registoDiarioId = res.data.id;
+    } catch (err) {
+      console.error("Erro ao obter registo diário:", err);
+      return;
+    }
 
-    // Atualizar estado local (apenas visual, sem BD)
-    setTarefaAtivaId(tarefaId);
+    // Hora atual no formato HH:MM:SS
+    const agora = new Date();
+    const horaInicio = agora.toTimeString().slice(0, 8);
+
+    const payload = {
+      registo_diario_id: registoDiarioId,
+      tarefa_servico_id: tarefaId,
+      hora_inicio: horaInicio,
+      foto_antes_base64: fotoAntesBase64, // pode ser null se pulou
+    };
+
+    try {
+      const response = await api.post("/api/registo-tarefa/iniciar", payload);
+      console.log("Resposta do backend:", response.data);
+
+      if (response.data.foto_url) {
+        console.log("URL da foto no Cloudinary:", response.data.foto_url);
+      }
+
+      // Fechar modal e atualizar estado local
+      fecharModal();
+      setTarefaAtivaId(tarefaId);
+    } catch (err) {
+      console.error("Erro ao iniciar tarefa:", err.response?.data || err);
+    }
   };
 
   const fecharModal = () => {
@@ -216,6 +342,321 @@ function FuncionarioServicoDia() {
     // Atualizar estado local
     setTarefasConcluidas((prev) => [...prev, tarefaId]);
     setTarefaAtivaId(null);
+  };
+
+  const abrirModalPausa = (tarefaId) => {
+    setModalPausa({
+      open: true,
+      tarefaId: tarefaId,
+    });
+    // Reset do formulário
+    setPausaForm({
+      tipo: "almoço",
+      observacao: "",
+    });
+  };
+
+  const iniciarPausa = () => {
+    const { tarefaId } = modalPausa;
+
+    const novaPausa = {
+      tarefaId: tarefaId,
+      tipo: pausaForm.tipo,
+      observacao: pausaForm.observacao || null,
+      inicio: new Date().toISOString(),
+      fim: null,
+    };
+
+    setPausasRegistadas((prev) => [...prev, novaPausa]);
+    setPausaAtiva(true);
+
+    setModalPausa({ open: false, tarefaId: null });
+  };
+
+  const retomarTarefa = () => {
+    // Atualizar o fim da ultima pausa no historico
+    setPausasRegistadas((prev) => {
+      if (prev.length === 0) return prev;
+      const ultimaPausa = { ...prev[prev.length - 1] };
+      ultimaPausa.fim = new Date().toISOString();
+      return [...prev.slice(0, -1), ultimaPausa];
+    });
+
+    setPausaAtiva(false);
+  };
+
+  const abrirModalAnomalia = (tarefaId, tarefaNome) => {
+    setModalAnomalia({
+      open: true,
+      tarefaId: tarefaId,
+      tarefaNome: tarefaNome,
+    });
+    // Reset do formulario
+    setAnomaliaForm({
+      justificacao: "",
+      fotoBase64: null,
+      fotoPreview: null,
+      fotoUrlFake: null,
+    });
+  };
+
+  const tirarFotoAnomalia = async () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.capture = "environment";
+
+    input.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      setCarregandoFotoAnomalia(true);
+
+      try {
+        const compressedFile = await imageCompression(file, {
+          maxSizeMB: 1,
+          maxWidthOrHeight: 1200,
+          useWebWorker: true,
+        });
+
+        const previewUrl = URL.createObjectURL(compressedFile);
+
+        const urlFake = `https://fakeimg.pl/1200x800/ff0000/ffffff?text=anomalia_${Date.now()}`;
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setAnomaliaForm({
+            ...anomaliaForm,
+            fotoBase64: reader.result,
+            fotoPreview: previewUrl,
+            fotoUrlFake: urlFake,
+          });
+          setCarregandoFotoAnomalia(false);
+        };
+        reader.readAsDataURL(compressedFile);
+      } catch (err) {
+        console.error(err);
+        setCarregandoFotoAnomalia(false);
+      }
+    };
+
+    input.click();
+  };
+
+  const confirmarAnomalia = () => {
+    const { tarefaId } = modalAnomalia;
+    const { justificacao, fotoUrlFake } = anomaliaForm;
+
+    // Validacao: justificacao obrigatoria
+    if (!justificacao.trim()) {
+      setToastAnomalia({
+        open: true,
+        message: "A justificacao e obrigatoria.",
+        type: "error",
+      });
+      return;
+    }
+
+    // Guardar no historico local (simulacao)
+    const novaAnomalia = {
+      tarefaId: tarefaId,
+      justificacao: justificacao.trim(),
+      fotoUrl: fotoUrlFake || null,
+      dataHora: new Date().toISOString(),
+    };
+
+    setAnomaliasRegistadas((prev) => [...prev, novaAnomalia]);
+
+    // Mostrar toast de sucesso
+    setToastAnomalia({
+      open: true,
+      message: "Anomalia reportada com sucesso.",
+      type: "success",
+    });
+
+    // Limpar formulario
+    setAnomaliaForm({
+      justificacao: "",
+      fotoBase64: null,
+      fotoPreview: null,
+      fotoUrlFake: null,
+    });
+
+    // Fechar modal apos 3 segundos
+    setTimeout(() => {
+      setModalAnomalia({ open: false, tarefaId: null, tarefaNome: "" });
+      setToastAnomalia({ open: false, message: "", type: "" });
+    }, 3000);
+  };
+
+  const buscarConsumiveis = async () => {
+    setCarregandoConsumiveis(true);
+    try {
+      const res = await api.get("/api/consumiveis");
+
+      const consumiveisOrdenados = res.data.sort((a, b) =>
+        a.nome.localeCompare(b.nome),
+      );
+      setListaConsumiveis(consumiveisOrdenados);
+
+      const quantidadesIniciais = {};
+      consumiveisOrdenados.forEach((c) => {
+        quantidadesIniciais[c.id] = 0;
+      });
+      setQuantidadesConsumiveis(quantidadesIniciais);
+    } catch (err) {
+      console.error("Erro ao buscar consumiveis:", err);
+    } finally {
+      setCarregandoConsumiveis(false);
+    }
+  };
+
+  const abrirModalConsumiveis = async (tarefaId, tarefaNome) => {
+    // Buscar consumiveis sempre (garantir dados frescos)
+    await buscarConsumiveis();
+
+    setModalConsumiveis({
+      open: true,
+      tarefaId: tarefaId,
+      tarefaNome: tarefaNome,
+    });
+  };
+
+  const atualizarQuantidadeConsumivel = (consumivelId, quantidade) => {
+    const quantidadeNum = parseFloat(quantidade) || 0;
+    setQuantidadesConsumiveis((prev) => ({
+      ...prev,
+      [consumivelId]: quantidadeNum,
+    }));
+  };
+
+  const confirmarConsumos = () => {
+    const { tarefaId } = modalConsumiveis;
+
+    // Filtrar consumiveis com quantidade > 0
+    const consumosParaRegistar = Object.entries(quantidadesConsumiveis)
+      .filter(([consumivelId, quantidade]) => quantidade > 0)
+      .map(([consumivelId, quantidade]) => {
+        const consumivel = listaConsumiveis.find(
+          (c) => c.id === parseInt(consumivelId),
+        );
+        return {
+          tarefaId: tarefaId,
+          consumivelId: parseInt(consumivelId),
+          quantidade: quantidade,
+          custoUnitario: consumivel?.custo_unitario || 0,
+          dataHora: new Date().toISOString(),
+        };
+      });
+
+    // VALIDACAO: pelo menos um consumivel selecionado
+    if (consumosParaRegistar.length === 0) {
+      setToastConsumiveis({
+        open: true,
+        message: "Selecione pelo menos um consumivel ou clique em Pular.",
+        type: "error",
+      });
+      setTimeout(() => {
+        setToastConsumiveis({ open: false, message: "", type: "" });
+      }, 3000);
+      return;
+    }
+
+    // Guardar no historico local (simulacao)
+    setConsumosRegistados((prev) => [...prev, ...consumosParaRegistar]);
+
+    // Fechar modal
+    setModalConsumiveis({
+      open: false,
+      tarefaId: null,
+      tarefaNome: "",
+    });
+
+    // Abrir modal para terminar tarefa (Fase 8)
+    abrirModalTerminar(tarefaId, modalConsumiveis.tarefaNome);
+  };
+
+  const pularConsumiveis = () => {
+    // Fechar modal sem guardar nada
+    setModalConsumiveis({
+      open: false,
+      tarefaId: null,
+      tarefaNome: "",
+    });
+
+    // Abrir modal para terminar tarefa (Fase 8)
+    const { tarefaId } = modalConsumiveis;
+    abrirModalTerminar(tarefaId, modalConsumiveis.tarefaNome);
+  };
+
+  const tirarFotoDepois = async () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.capture = "environment";
+
+    input.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      setCarregandoFotoDepois(true);
+      setPularConfirmadoTerminar(false); // Reset se já tinha clicado em pular
+
+      try {
+        const compressedFile = await imageCompression(file, {
+          maxSizeMB: 1,
+          maxWidthOrHeight: 1200,
+          useWebWorker: true,
+        });
+
+        const previewUrl = URL.createObjectURL(compressedFile);
+        const urlFake = `https://fakeimg.pl/1200x800/00ff00/ffffff?text=depois_${Date.now()}`;
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setFotoDepoisPreview(previewUrl);
+          setFotoDepoisBase64(reader.result);
+          setFotoDepoisUrlFake(urlFake);
+          setCarregandoFotoDepois(false);
+        };
+        reader.readAsDataURL(compressedFile);
+      } catch (err) {
+        console.error(err);
+        setCarregandoFotoDepois(false);
+      }
+    };
+
+    input.click();
+  };
+
+  const confirmarTerminoTarefa = () => {
+    const { tarefaId, tarefaNome } = modalTerminar;
+
+    if (fotoDepoisUrlFake) {
+      console.log(`Foto depois para tarefa ${tarefaId}: ${fotoDepoisUrlFake}`);
+    }
+
+    setTarefasConcluidas((prev) => [...prev, tarefaId]);
+    setTarefaAtivaId(null);
+
+    setModalTerminar({ open: false, tarefaId: null, tarefaNome: "" });
+    setFotoDepoisPreview(null);
+    setFotoDepoisBase64(null);
+    setFotoDepoisUrlFake(null);
+    setPularConfirmadoTerminar(false);
+  };
+
+  const pularFotoDepois = () => {
+    setPularConfirmadoTerminar(true);
+    // Não avança ainda, só marca que o utilizador quer pular
+  };
+
+  const fecharModalTerminar = () => {
+    setModalTerminar({ open: false, tarefaId: null, tarefaNome: "" });
+    setFotoDepoisPreview(null);
+    setFotoDepoisBase64(null);
+    setFotoDepoisUrlFake(null);
+    setPularConfirmadoTerminar(false);
   };
 
   return (
@@ -367,6 +808,18 @@ function FuncionarioServicoDia() {
                       )}
                     </div>
 
+                    {toast.open && (
+                      <div
+                        className={`mb-4 p-3 rounded text-sm ${
+                          toast.type === "success"
+                            ? "bg-green-100 text-green-700"
+                            : "bg-red-100 text-red-700"
+                        }`}
+                      >
+                        {toast.message}
+                      </div>
+                    )}
+
                     {/* Tarefas */}
                     <div className="space-y-2">
                       {servico.tarefas && servico.tarefas.length > 0 ? (
@@ -409,9 +862,11 @@ function FuncionarioServicoDia() {
                                     onClick={() =>
                                       iniciarTarefa(tarefa.id, tarefa.descricao)
                                     }
-                                    disabled={tarefaAtivaId !== null}
+                                    disabled={
+                                      tarefaAtivaId !== null || servicoConcluido
+                                    }
                                     className={`bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm ${
-                                      tarefaAtivaId !== null
+                                      tarefaAtivaId !== null || servicoConcluido
                                         ? "opacity-50 cursor-not-allowed"
                                         : ""
                                     }`}
@@ -420,12 +875,87 @@ function FuncionarioServicoDia() {
                                   </button>
                                 )}
                                 {isAtiva && (
-                                  <button
-                                    onClick={() => terminarTarefa(tarefa.id)}
-                                    className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm"
-                                  >
-                                    Concluir
-                                  </button>
+                                  <div className="flex gap-2">
+                                    {!pausaAtiva ? (
+                                      <>
+                                        <button
+                                          onClick={() =>
+                                            abrirModalPausa(tarefa.id)
+                                          }
+                                          disabled={servicoConcluido}
+                                          className={`bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded-lg text-sm ${
+                                            servicoConcluido
+                                              ? "opacity-50 cursor-not-allowed"
+                                              : ""
+                                          }`}
+                                        >
+                                          Pausa
+                                        </button>
+                                        <button
+                                          onClick={() =>
+                                            abrirModalAnomalia(
+                                              tarefa.id,
+                                              tarefa.descricao,
+                                            )
+                                          }
+                                          disabled={servicoConcluido}
+                                          className={`bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm ${
+                                            servicoConcluido
+                                              ? "opacity-50 cursor-not-allowed"
+                                              : ""
+                                          }`}
+                                        >
+                                          Anomalia
+                                        </button>
+                                        <button
+                                          onClick={() =>
+                                            abrirModalConsumiveis(
+                                              tarefa.id,
+                                              tarefa.descricao,
+                                            )
+                                          }
+                                          disabled={servicoConcluido}
+                                          className={`bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm ${
+                                            servicoConcluido
+                                              ? "opacity-50 cursor-not-allowed"
+                                              : ""
+                                          }`}
+                                        >
+                                          Concluir
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <button
+                                          onClick={retomarTarefa}
+                                          disabled={servicoConcluido}
+                                          className={`bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm ${
+                                            servicoConcluido
+                                              ? "opacity-50 cursor-not-allowed"
+                                              : ""
+                                          }`}
+                                        >
+                                          Retomar
+                                        </button>
+                                        <button
+                                          onClick={() =>
+                                            abrirModalAnomalia(
+                                              tarefa.id,
+                                              tarefa.descricao,
+                                            )
+                                          }
+                                          disabled={servicoConcluido}
+                                          className={`bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm ${
+                                            servicoConcluido
+                                              ? "opacity-50 cursor-not-allowed"
+                                              : ""
+                                          }`}
+                                        >
+                                          Anomalia
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             </div>
@@ -516,6 +1046,373 @@ function FuncionarioServicoDia() {
                       }`}
                     >
                       Iniciar Tarefa
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modal Pausa */}
+            {modalPausa.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[110] p-4">
+                <div className="bg-white rounded-xl max-w-md w-full p-6">
+                  <h3 className="text-xl font-bold mb-4">Registar Pausa</h3>
+
+                  <div className="space-y-4">
+                    {/* Opções de pausa */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Tipo de pausa *
+                      </label>
+                      <div className="flex gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPausaForm({ ...pausaForm, tipo: "almoço" })
+                          }
+                          className={`flex-1 py-2 rounded-lg transition ${
+                            pausaForm.tipo === "almoço"
+                              ? "bg-green-800 text-white"
+                              : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                          }`}
+                        >
+                          Almoço
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPausaForm({ ...pausaForm, tipo: "lanche" })
+                          }
+                          className={`flex-1 py-2 rounded-lg transition ${
+                            pausaForm.tipo === "lanche"
+                              ? "bg-green-800 text-white"
+                              : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                          }`}
+                        >
+                          Lanche
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPausaForm({ ...pausaForm, tipo: "descanso" })
+                          }
+                          className={`flex-1 py-2 rounded-lg transition ${
+                            pausaForm.tipo === "descanso"
+                              ? "bg-green-800 text-white"
+                              : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                          }`}
+                        >
+                          Descanso
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Observação (opcional) */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Observação (opcional)
+                      </label>
+                      <textarea
+                        value={pausaForm.observacao}
+                        onChange={(e) =>
+                          setPausaForm({
+                            ...pausaForm,
+                            observacao: e.target.value,
+                          })
+                        }
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                        rows="2"
+                        placeholder="Ex: Atraso no fornecimento de água"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Botões */}
+                  <div className="flex justify-end gap-2 mt-6">
+                    <button
+                      onClick={() =>
+                        setModalPausa({ open: false, tarefaId: null })
+                      }
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={iniciarPausa}
+                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                    >
+                      Iniciar Pausa
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modal Anomalia */}
+            {modalAnomalia.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[120] p-4">
+                <div className="bg-white rounded-xl max-w-md w-full p-6">
+                  <h3 className="text-xl font-bold mb-4">
+                    Reportar Anomalia - {modalAnomalia.tarefaNome}
+                  </h3>
+
+                  {/* Toast dentro do modal */}
+                  {toastAnomalia.open && (
+                    <div
+                      className={`mb-4 p-3 rounded text-sm ${
+                        toastAnomalia.type === "success"
+                          ? "bg-green-100 text-green-700"
+                          : "bg-red-100 text-red-700"
+                      }`}
+                    >
+                      {toastAnomalia.message}
+                    </div>
+                  )}
+
+                  <div className="space-y-4">
+                    {/* Preview da foto */}
+                    <div className="flex justify-center">
+                      {carregandoFotoAnomalia ? (
+                        <div className="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center">
+                          <p className="text-gray-500">A processar imagem...</p>
+                        </div>
+                      ) : anomaliaForm.fotoPreview ? (
+                        <img
+                          src={anomaliaForm.fotoPreview}
+                          alt="Preview"
+                          className="rounded-lg max-w-full max-h-96 object-contain"
+                          style={{ display: "block" }}
+                        />
+                      ) : (
+                        <div className="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center text-gray-400">
+                          Sem foto
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Botao da foto */}
+                    <div>
+                      <button
+                        onClick={tirarFotoAnomalia}
+                        disabled={carregandoFotoAnomalia}
+                        className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg disabled:opacity-50"
+                      >
+                        Tirar foto (opcional)
+                      </button>
+                    </div>
+
+                    {/* Justificacao (obrigatoria) */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Justificacao *
+                      </label>
+                      <textarea
+                        value={anomaliaForm.justificacao}
+                        onChange={(e) =>
+                          setAnomaliaForm({
+                            ...anomaliaForm,
+                            justificacao: e.target.value,
+                          })
+                        }
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                        rows="3"
+                        placeholder="Descreva o problema ocorrido..."
+                      />
+                    </div>
+                  </div>
+
+                  {/* Botoes do modal */}
+                  <div className="flex justify-end gap-2 mt-6">
+                    <button
+                      onClick={() => {
+                        setModalAnomalia({
+                          open: false,
+                          tarefaId: null,
+                          tarefaNome: "",
+                        });
+                        setToastAnomalia({
+                          open: false,
+                          message: "",
+                          type: "",
+                        });
+                      }}
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={confirmarAnomalia}
+                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                    >
+                      Reportar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modal Consumiveis */}
+            {modalConsumiveis.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[130] p-4">
+                <div className="bg-white rounded-xl max-w-lg w-full p-6 max-h-[90vh] overflow-auto">
+                  <h3 className="text-xl font-bold mb-4">
+                    Registar Consumiveis - {modalConsumiveis.tarefaNome}
+                  </h3>
+
+                  {/* Toast dentro do modal */}
+                  {toastConsumiveis.open && (
+                    <div
+                      className={`mb-4 p-3 rounded text-sm ${
+                        toastConsumiveis.type === "success"
+                          ? "bg-green-100 text-green-700"
+                          : "bg-red-100 text-red-700"
+                      }`}
+                    >
+                      {toastConsumiveis.message}
+                    </div>
+                  )}
+
+                  {carregandoConsumiveis ? (
+                    <p className="text-center text-gray-500 py-8">
+                      A carregar consumiveis...
+                    </p>
+                  ) : listaConsumiveis.length === 0 ? (
+                    <p className="text-center text-gray-500 py-8">
+                      Nenhum consumivel disponivel.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {listaConsumiveis.map((consumivel) => (
+                        <div
+                          key={consumivel.id}
+                          className="flex items-center justify-between gap-4 p-3 border border-gray-200 rounded-lg"
+                        >
+                          <div className="flex-1">
+                            <p className="font-medium text-gray-800">
+                              {consumivel.nome}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              Stock: {consumivel.quantidade_stock}{" "}
+                              {consumivel.unidade}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={quantidadesConsumiveis[consumivel.id] || 0}
+                              onChange={(e) =>
+                                atualizarQuantidadeConsumivel(
+                                  consumivel.id,
+                                  e.target.value,
+                                )
+                              }
+                              className="w-24 border border-gray-300 rounded-lg px-2 py-1 text-sm text-right"
+                            />
+                            <span className="text-sm text-gray-500 w-16">
+                              {consumivel.unidade}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Botoes do modal */}
+                  <div className="flex justify-end gap-2 mt-6">
+                    <button
+                      onClick={pularConsumiveis}
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Pular
+                    </button>
+                    <button
+                      onClick={confirmarConsumos}
+                      className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                    >
+                      Registar Consumos
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modal Terminar Tarefa */}
+            {modalTerminar.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[140] p-4">
+                <div className="bg-white rounded-xl max-w-md w-full p-6">
+                  <h3 className="text-xl font-bold mb-4">
+                    Concluir Tarefa - {modalTerminar.tarefaNome}
+                  </h3>
+
+                  {/* Preview da foto */}
+                  <div className="flex justify-center mb-4">
+                    {carregandoFotoDepois ? (
+                      <div className="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center">
+                        <p className="text-gray-500">A processar imagem...</p>
+                      </div>
+                    ) : fotoDepoisPreview ? (
+                      <img
+                        src={fotoDepoisPreview}
+                        alt="Preview"
+                        className="rounded-lg max-w-full max-h-96 object-contain"
+                      />
+                    ) : pularConfirmadoTerminar ? (
+                      <div className="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center text-red-500 font-medium">
+                        ⚠️ Concluir sem foto
+                      </div>
+                    ) : (
+                      <div className="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center text-gray-400">
+                        Sem foto
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Botoes da foto */}
+                  <div className="flex gap-2 mb-4">
+                    <button
+                      onClick={tirarFotoDepois}
+                      disabled={carregandoFotoDepois || pularConfirmadoTerminar}
+                      className={`flex-1 py-2 rounded-lg ${
+                        pularConfirmadoTerminar
+                          ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                          : "bg-blue-600 hover:bg-blue-700 text-white"
+                      }`}
+                    >
+                      Tirar foto
+                    </button>
+                    <button
+                      onClick={pularFotoDepois}
+                      disabled={pularConfirmadoTerminar}
+                      className={`flex-1 py-2 rounded-lg ${
+                        pularConfirmadoTerminar
+                          ? "bg-red-100 text-red-600 cursor-default"
+                          : "bg-gray-200 hover:bg-gray-300 text-gray-800"
+                      }`}
+                    >
+                      {pularConfirmadoTerminar ? "✓ Sem foto" : "Pular"}
+                    </button>
+                  </div>
+
+                  {/* Botoes do modal */}
+                  <div className="flex justify-end gap-2">
+                    <button
+                      onClick={fecharModalTerminar}
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={confirmarTerminoTarefa}
+                      disabled={!fotoDepoisUrlFake && !pularConfirmadoTerminar}
+                      className={`px-4 py-2 bg-green-800 text-white rounded-lg ${
+                        !fotoDepoisUrlFake && !pularConfirmadoTerminar
+                          ? "opacity-50 cursor-not-allowed"
+                          : "hover:bg-green-900"
+                      }`}
+                    >
+                      Concluir Tarefa
                     </button>
                   </div>
                 </div>
