@@ -131,10 +131,14 @@ function FuncionarioDashboard() {
                     className="flex-1 bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition"
                   >
                     <h4 className="text-xl font-bold text-green-800">
-                      Iniciar Serviço
+                      {proximoServico?.estado === "em execução"
+                        ? "Continuar Serviço"
+                        : "Iniciar Serviço"}
                     </h4>
                     <p className="text-green-700">
-                      Começar jornada de trabalho
+                      {proximoServico?.estado === "em execução"
+                        ? "Continuar trabalho em andamento"
+                        : "Começar jornada de trabalho"}
                     </p>
                   </button>
 

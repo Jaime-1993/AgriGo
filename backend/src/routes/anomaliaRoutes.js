@@ -32,12 +32,14 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Verificar se o funcionário está alocado ao serviço
+    // Verificar se o funcionário está alocado ao serviço (ignorar data_fim se serviço estiver em execução)
     const alocado = await db.query(
-      `SELECT 1 FROM servico_funcionario
-       WHERE servico_id = $1 AND funcionario_id = $2
-       AND data_inicio <= CURRENT_DATE
-       AND (data_fim IS NULL OR data_fim >= CURRENT_DATE)`,
+      `SELECT 1 FROM servico_funcionario sf
+       JOIN servico s ON sf.servico_id = s.id
+       WHERE sf.servico_id = $1 
+         AND sf.funcionario_id = $2
+         AND sf.data_inicio <= CURRENT_DATE
+         AND (s.estado = 'em execução' OR sf.data_fim IS NULL OR sf.data_fim >= CURRENT_DATE)`,
       [servico_id, req.user.id],
     );
     if (alocado.rows.length === 0) {
@@ -46,9 +48,18 @@ router.post("/", authenticateToken, async (req, res) => {
         .json({ erro: "Funcionário não está alocado a este serviço" });
     }
 
-    const fotoUrl = foto_base64
-      ? `https://fakeimg.pl/400x300?text=anomalia_${Date.now()}`
-      : null;
+    // Upload da foto para Cloudinary (se existir)
+    let fotoUrl = null;
+    if (foto_base64) {
+      try {
+        const { uploadToCloudinary } = require("../services/cloudinaryService");
+        fotoUrl = await uploadToCloudinary(foto_base64);
+        // console.log("URL da foto anomalia:", fotoUrl);
+      } catch (err) {
+        console.error("Erro no upload da foto:", err);
+      }
+    }
+
     const result = await db.query(
       `INSERT INTO anomalia (servico_id, funcionario_id, justificacao, foto_url)
        VALUES ($1, $2, $3, $4)

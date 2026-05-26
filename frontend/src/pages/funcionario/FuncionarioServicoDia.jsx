@@ -59,21 +59,17 @@ function FuncionarioServicoDia() {
     tarefaId: null,
     tarefaNome: "",
   });
-  const [fotoAntes, setFotoAntes] = useState(null);
   const [fotoAntesPreview, setFotoAntesPreview] = useState(null);
   const [fotoAntesBase64, setFotoAntesBase64] = useState(null);
   const [carregandoFoto, setCarregandoFoto] = useState(false);
-  const [fotoAspectRatio, setFotoAspectRatio] = useState(null);
   const [pularConfirmado, setPularConfirmado] = useState(false);
   const [modalPausa, setModalPausa] = useState({
     open: false,
     tarefaId: null,
   });
   const [pausaAtiva, setPausaAtiva] = useState(false);
-  const [pausasRegistadas, setPausasRegistadas] = useState([]);
   const [pausaForm, setPausaForm] = useState({
     tipo: "almoço",
-    observacao: "",
   });
   const [modalAnomalia, setModalAnomalia] = useState({
     open: false,
@@ -86,7 +82,6 @@ function FuncionarioServicoDia() {
     fotoPreview: null,
     fotoUrlFake: null,
   });
-  const [anomaliasRegistadas, setAnomaliasRegistadas] = useState([]);
   const [carregandoFotoAnomalia, setCarregandoFotoAnomalia] = useState(false);
   const [toastAnomalia, setToastAnomalia] = useState({
     open: false,
@@ -100,7 +95,6 @@ function FuncionarioServicoDia() {
   });
   const [listaConsumiveis, setListaConsumiveis] = useState([]);
   const [quantidadesConsumiveis, setQuantidadesConsumiveis] = useState({});
-  const [consumosRegistados, setConsumosRegistados] = useState([]);
   const [carregandoConsumiveis, setCarregandoConsumiveis] = useState(false);
   const [modalTerminar, setModalTerminar] = useState({
     open: false,
@@ -125,6 +119,14 @@ function FuncionarioServicoDia() {
   });
   const [carregandoCloudinary, setCarregandoCloudinary] = useState(false);
   const [toastIniciar, setToastIniciar] = useState({
+    open: false,
+    message: "",
+    type: "", // "success", "error", "info"
+  });
+  const [registoDiarioId, setRegistoDiarioId] = useState(null);
+  const [pausaId, setPausaId] = useState(null);
+  const [registoTarefaId, setRegistoTarefaId] = useState(null);
+  const [toastTerminar, setToastTerminar] = useState({
     open: false,
     message: "",
     type: "", // "success", "error", "info"
@@ -173,6 +175,16 @@ function FuncionarioServicoDia() {
     [moradasCache],
   );
 
+  const carregarEstadoTarefas = async (servicoId) => {
+    try {
+      const res = await api.get(`/api/estado-tarefas?servicoId=${servicoId}`);
+      setTarefaAtivaId(res.data.tarefaAtivaId);
+      setTarefasConcluidas(res.data.tarefasConcluidas);
+    } catch (err) {
+      console.error("Erro ao carregar estado das tarefas:", err);
+    }
+  };
+
   useEffect(() => {
     const fetchServico = async () => {
       try {
@@ -180,6 +192,40 @@ function FuncionarioServicoDia() {
         setServico(res.data);
         if (res.data?.localizacao) {
           buscarMorada(res.data.localizacao);
+        }
+        // Carregar estado das tarefas (tarefa ativa e concluídas)
+        if (res.data?.id) {
+          const servicoId = res.data.id;
+          carregarEstadoTarefas(servicoId);
+
+          // Buscar registo_tarefa_id ativo para esta tarefa
+          try {
+            const tarefaAtivaRes = await api.get(
+              `/api/estado-tarefas?servicoId=${servicoId}`,
+            );
+            if (tarefaAtivaRes.data.tarefaAtivaId) {
+              // Buscar o registo_tarefa_id a partir do tarefa_servico_id
+              const registoTarefaRes = await api.get(
+                `/api/registo-tarefa/ativo?tarefaServicoId=${tarefaAtivaRes.data.tarefaAtivaId}`,
+              );
+              if (registoTarefaRes.data.id) {
+                setRegistoTarefaId(registoTarefaRes.data.id);
+              }
+            }
+          } catch (err) {
+            console.error("Erro ao buscar registo tarefa ativo:", err);
+          }
+        }
+
+        // Carregar registo diário (para usar nas pausas)
+        const registoRes = await api.get("/api/registo-diario/hoje");
+        setRegistoDiarioId(registoRes.data.id);
+
+        // Verificar se existe pausa ativa
+        const pausaRes = await api.get("/api/registo-diario/pausa-ativa");
+        if (pausaRes.data.ativa) {
+          setPausaAtiva(true);
+          setPausaId(pausaRes.data.pausa_id);
         }
       } catch (err) {
         console.error(err);
@@ -201,14 +247,15 @@ function FuncionarioServicoDia() {
     const todasConcluidas = tarefasConcluidas.length === servico.tarefas.length;
 
     if (todasConcluidas && !servicoConcluido) {
-      setServicoConcluido(true);
-
-      // Mostrar toast de sucesso
-      setToast({
-        open: true,
-        message: "Serviço concluído com sucesso! A redirecionar...",
-        type: "success",
-      });
+      // Usar setTimeout para evitar o warning de setState dentro do effect
+      setTimeout(() => {
+        setServicoConcluido(true);
+        setToast({
+          open: true,
+          message: "Serviço concluído com sucesso! A redirecionar...",
+          type: "success",
+        });
+      }, 0);
 
       // Redirecionar após 3 segundos
       setTimeout(() => {
@@ -225,17 +272,9 @@ function FuncionarioServicoDia() {
 
     setModalIniciar({ open: true, tarefaId, tarefaNome });
     setPularConfirmado(false);
-    setFotoAntes(null);
+
     setFotoAntesPreview(null);
     setFotoAntesBase64(null);
-    setFotoAspectRatio(null);
-  };
-
-  const concluirTarefa = (tarefaId) => {
-    // TODO: Abrir modal de consumíveis e foto depois
-    setTarefasConcluidas((prev) => [...prev, tarefaId]);
-    setTarefaAtivaId(null);
-    console.log("Tarefa concluída:", tarefaId);
   };
 
   const tirarFoto = async () => {
@@ -261,13 +300,10 @@ function FuncionarioServicoDia() {
         const previewUrl = URL.createObjectURL(compressedFile);
 
         const img = new Image();
-        img.onload = () => {
-          setFotoAspectRatio(img.width / img.height);
-        };
+        img.onload = () => {};
         img.src = previewUrl;
 
         setFotoAntesPreview(previewUrl);
-        setFotoAntes(compressedFile);
 
         const reader = new FileReader();
         reader.onloadend = () => {
@@ -284,12 +320,6 @@ function FuncionarioServicoDia() {
     input.click();
   };
 
-  // Obter ou criar registo diário
-  const obterRegistoDiario = async () => {
-    const res = await api.get("/api/registo-diario/hoje");
-    return res.data.id;
-  };
-
   // Confirmar início da tarefa
   const confirmarInicioTarefa = async () => {
     const { tarefaId } = modalIniciar;
@@ -299,6 +329,8 @@ function FuncionarioServicoDia() {
     try {
       const res = await api.get("/api/registo-diario/hoje");
       registoDiarioId = res.data.id;
+      // Guardar no estado para usar nas pausas
+      setRegistoDiarioId(registoDiarioId);
     } catch (err) {
       console.error("Erro ao obter registo diário:", err);
       setToastIniciar({
@@ -333,10 +365,15 @@ function FuncionarioServicoDia() {
 
     try {
       const response = await api.post("/api/registo-tarefa/iniciar", payload);
-      console.log("Resposta do backend:", response.data);
+      // console.log("Resposta do backend:", response.data);
 
       if (response.data.foto_url) {
-        console.log("URL da foto no Cloudinary:", response.data.foto_url);
+        // console.log("URL da foto no Cloudinary:", response.data.foto_url);
+      }
+
+      // Guardar o registo_tarefa_id para usar nos consumos e terminar tarefa
+      if (response.data.registo_tarefa_id) {
+        setRegistoTarefaId(response.data.registo_tarefa_id);
       }
 
       setToastIniciar({
@@ -360,7 +397,6 @@ function FuncionarioServicoDia() {
           "Erro ao processar foto. Clique em Pular para continuar sem foto.",
         type: "error",
       });
-      // Não fecha o modal, permite ao utilizador escolher "Pular"
     } finally {
       setCarregandoCloudinary(false);
     }
@@ -368,21 +404,15 @@ function FuncionarioServicoDia() {
 
   const fecharModal = () => {
     setModalIniciar({ open: false, tarefaId: null, tarefaNome: "" });
-    setFotoAntes(null);
+
     setFotoAntesPreview(null);
     setFotoAntesBase64(null);
-    setFotoAspectRatio(null);
+
     setPularConfirmado(false);
   };
 
   const pularFoto = () => {
     setPularConfirmado(true);
-  };
-
-  const terminarTarefa = (tarefaId) => {
-    // Atualizar estado local
-    setTarefasConcluidas((prev) => [...prev, tarefaId]);
-    setTarefaAtivaId(null);
   };
 
   const abrirModalPausa = (tarefaId) => {
@@ -397,33 +427,46 @@ function FuncionarioServicoDia() {
     });
   };
 
-  const iniciarPausa = () => {
-    const { tarefaId } = modalPausa;
+  const iniciarPausa = async () => {
+    if (!registoDiarioId) {
+      console.error("Sem registo diário");
+      return;
+    }
 
-    const novaPausa = {
-      tarefaId: tarefaId,
-      tipo: pausaForm.tipo,
-      observacao: pausaForm.observacao || null,
-      inicio: new Date().toISOString(),
-      fim: null,
-    };
+    try {
+      const response = await api.post(
+        `/api/registo-diario/${registoDiarioId}/pausas`,
+        {
+          tipo: pausaForm.tipo,
+        },
+      );
 
-    setPausasRegistadas((prev) => [...prev, novaPausa]);
-    setPausaAtiva(true);
+      // Guardar o ID da pausa para usar no retomar
+      if (response.data.id) {
+        setPausaId(response.data.id);
+      }
 
-    setModalPausa({ open: false, tarefaId: null });
+      setPausaAtiva(true);
+      setModalPausa({ open: false, tarefaId: null });
+    } catch (err) {
+      console.error("Erro ao iniciar pausa:", err);
+    }
   };
 
-  const retomarTarefa = () => {
-    // Atualizar o fim da ultima pausa no historico
-    setPausasRegistadas((prev) => {
-      if (prev.length === 0) return prev;
-      const ultimaPausa = { ...prev[prev.length - 1] };
-      ultimaPausa.fim = new Date().toISOString();
-      return [...prev.slice(0, -1), ultimaPausa];
-    });
+  const retomarTarefa = async () => {
+    if (!pausaId) {
+      console.error("Sem pausa ativa");
+      return;
+    }
 
-    setPausaAtiva(false);
+    try {
+      await api.put(`/api/pausa/${pausaId}/retomar`);
+
+      setPausaAtiva(false);
+      setPausaId(null);
+    } catch (err) {
+      console.error("Erro ao terminar pausa:", err);
+    }
   };
 
   const abrirModalAnomalia = (tarefaId, tarefaNome) => {
@@ -484,9 +527,8 @@ function FuncionarioServicoDia() {
     input.click();
   };
 
-  const confirmarAnomalia = () => {
-    const { tarefaId } = modalAnomalia;
-    const { justificacao, fotoUrlFake } = anomaliaForm;
+  const confirmarAnomalia = async () => {
+    const { justificacao } = anomaliaForm;
 
     // Validacao: justificacao obrigatoria
     if (!justificacao.trim()) {
@@ -498,36 +540,49 @@ function FuncionarioServicoDia() {
       return;
     }
 
-    // Guardar no historico local (simulacao)
-    const novaAnomalia = {
-      tarefaId: tarefaId,
-      justificacao: justificacao.trim(),
-      fotoUrl: fotoUrlFake || null,
-      dataHora: new Date().toISOString(),
-    };
+    // Obter o servico_id a partir da tarefa
 
-    setAnomaliasRegistadas((prev) => [...prev, novaAnomalia]);
+    const servicoId = servico?.id;
 
-    // Mostrar toast de sucesso
-    setToastAnomalia({
-      open: true,
-      message: "Anomalia reportada com sucesso.",
-      type: "success",
-    });
+    if (!servicoId) {
+      console.error("Servico ID nao encontrado");
+      setToastAnomalia({
+        open: true,
+        message: "Erro: Servico nao identificado.",
+        type: "error",
+      });
+      return;
+    }
 
-    // Limpar formulario
-    setAnomaliaForm({
-      justificacao: "",
-      fotoBase64: null,
-      fotoPreview: null,
-      fotoUrlFake: null,
-    });
+    try {
+      // console.log("Anomalia registada:", response.data);
 
-    // Fechar modal apos 3 segundos
-    setTimeout(() => {
-      setModalAnomalia({ open: false, tarefaId: null, tarefaNome: "" });
-      setToastAnomalia({ open: false, message: "", type: "" });
-    }, 3000);
+      // Mostrar toast de sucesso
+      setToastAnomalia({
+        open: true,
+        message: "Anomalia reportada com sucesso.",
+        type: "success",
+      });
+
+      // Fechar modal, limpar formulario e remover toast apos 2 segundos
+      setTimeout(() => {
+        setAnomaliaForm({
+          justificacao: "",
+          fotoBase64: null,
+          fotoPreview: null,
+          fotoUrlFake: null,
+        });
+        setModalAnomalia({ open: false, tarefaId: null, tarefaNome: "" });
+        setToastAnomalia({ open: false, message: "", type: "" });
+      }, 2000);
+    } catch (err) {
+      console.error("Erro ao reportar anomalia:", err);
+      setToastAnomalia({
+        open: true,
+        message: err.response?.data?.erro || "Erro ao reportar anomalia",
+        type: "error",
+      });
+    }
   };
 
   const buscarConsumiveis = async () => {
@@ -571,22 +626,20 @@ function FuncionarioServicoDia() {
     }));
   };
 
-  const confirmarConsumos = () => {
+  const confirmarConsumos = async () => {
     const { tarefaId } = modalConsumiveis;
 
     // Filtrar consumiveis com quantidade > 0
     const consumosParaRegistar = Object.entries(quantidadesConsumiveis)
-      .filter(([consumivelId, quantidade]) => quantidade > 0)
+      .filter(([, quantidade]) => quantidade > 0)
       .map(([consumivelId, quantidade]) => {
         const consumivel = listaConsumiveis.find(
           (c) => c.id === parseInt(consumivelId),
         );
         return {
-          tarefaId: tarefaId,
           consumivelId: parseInt(consumivelId),
           quantidade: quantidade,
           custoUnitario: consumivel?.custo_unitario || 0,
-          dataHora: new Date().toISOString(),
         };
       });
 
@@ -603,21 +656,54 @@ function FuncionarioServicoDia() {
       return;
     }
 
-    // Guardar no historico local (simulacao)
-    setConsumosRegistados((prev) => [...prev, ...consumosParaRegistar]);
+    // Precisamos do registo_tarefa_id (guardado ao iniciar a tarefa)
+    if (!registoTarefaId) {
+      console.error("Sem registo_tarefa_id");
+      setToastConsumiveis({
+        open: true,
+        message: "Erro: Identificador da tarefa não encontrado.",
+        type: "error",
+      });
+      setTimeout(() => {
+        setToastConsumiveis({ open: false, message: "", type: "" });
+      }, 3000);
+      return;
+    }
 
-    // Fechar modal
-    setModalConsumiveis({
-      open: false,
-      tarefaId: null,
-      tarefaNome: "",
-    });
+    try {
+      // Registar cada consumo na API
+      for (const consumo of consumosParaRegistar) {
+        await api.post(`/api/registo-tarefa/${registoTarefaId}/consumo`, {
+          consumivelId: consumo.consumivelId,
+          quantidadeUsada: consumo.quantidade,
+        });
+      }
 
-    // Abrir modal para terminar tarefa (Fase 8)
-    abrirModalTerminar(tarefaId, modalConsumiveis.tarefaNome);
+      // Fechar modal
+      setModalConsumiveis({
+        open: false,
+        tarefaId: null,
+        tarefaNome: "",
+      });
+
+      // Abrir modal para terminar tarefa (Fase 8)
+      abrirModalTerminar(tarefaId, modalConsumiveis.tarefaNome);
+    } catch (err) {
+      console.error("Erro ao registar consumos:", err);
+      setToastConsumiveis({
+        open: true,
+        message: err.response?.data?.erro || "Erro ao registar consumos",
+        type: "error",
+      });
+      setTimeout(() => {
+        setToastConsumiveis({ open: false, message: "", type: "" });
+      }, 3000);
+    }
   };
 
   const pularConsumiveis = () => {
+    const { tarefaId, tarefaNome } = modalConsumiveis;
+
     // Fechar modal sem guardar nada
     setModalConsumiveis({
       open: false,
@@ -626,8 +712,7 @@ function FuncionarioServicoDia() {
     });
 
     // Abrir modal para terminar tarefa (Fase 8)
-    const { tarefaId } = modalConsumiveis;
-    abrirModalTerminar(tarefaId, modalConsumiveis.tarefaNome);
+    abrirModalTerminar(tarefaId, tarefaNome);
   };
 
   const tirarFotoDepois = async () => {
@@ -670,21 +755,87 @@ function FuncionarioServicoDia() {
     input.click();
   };
 
-  const confirmarTerminoTarefa = () => {
-    const { tarefaId, tarefaNome } = modalTerminar;
+  const confirmarTerminoTarefa = async () => {
+    const { tarefaId } = modalTerminar;
 
-    if (fotoDepoisUrlFake) {
-      console.log(`Foto depois para tarefa ${tarefaId}: ${fotoDepoisUrlFake}`);
+    if (!registoTarefaId) {
+      console.error("Sem registo tarefa id");
+      return;
     }
 
-    setTarefasConcluidas((prev) => [...prev, tarefaId]);
-    setTarefaAtivaId(null);
+    const agora = new Date();
+    const horaFim = agora.toTimeString().slice(0, 8);
 
-    setModalTerminar({ open: false, tarefaId: null, tarefaNome: "" });
-    setFotoDepoisPreview(null);
-    setFotoDepoisBase64(null);
-    setFotoDepoisUrlFake(null);
-    setPularConfirmadoTerminar(false);
+    // Mostrar toast de processamento
+    setToastTerminar({
+      open: true,
+      message: "A processar imagem...",
+      type: "info",
+    });
+
+    try {
+      const response = await api.put(
+        `/api/registo-tarefa/${registoTarefaId}/terminar`,
+        {
+          hora_fim: horaFim,
+          foto_depois_base64: fotoDepoisBase64 || null,
+        },
+      );
+
+      // console.log("Tarefa terminada:", response.data);
+
+      // Atualizar estado local
+      setTarefasConcluidas((prev) => [...prev, tarefaId]);
+      setTarefaAtivaId(null);
+
+      // Fechar modal e limpar estados
+      setModalTerminar({ open: false, tarefaId: null, tarefaNome: "" });
+      setFotoDepoisPreview(null);
+      setFotoDepoisBase64(null);
+      setFotoDepoisUrlFake(null);
+      setPularConfirmadoTerminar(false);
+
+      // Se o serviço foi concluído, terminar jornada, mostrar toast e redirecionar
+      if (response.data.todas_tarefas_concluidas) {
+        // Terminar jornada
+        if (registoDiarioId) {
+          try {
+            await api.put(`/api/registo-diario/${registoDiarioId}/terminar`);
+            // console.log("Jornada terminada com sucesso");
+          } catch (err) {
+            console.error("Erro ao terminar jornada:", err);
+          }
+        }
+
+        setToastTerminar({
+          open: true,
+          message: "Serviço concluído com sucesso!",
+          type: "success",
+        });
+        setTimeout(() => navigate("/funcionario"), 3000);
+      } else {
+        setToastTerminar({
+          open: true,
+          message: "Tarefa concluída com sucesso!",
+          type: "success",
+        });
+        setTimeout(
+          () => setToastTerminar({ open: false, message: "", type: "" }),
+          2000,
+        );
+      }
+    } catch (err) {
+      console.error("Erro ao terminar tarefa:", err);
+      setToastTerminar({
+        open: true,
+        message: err.response?.data?.erro || "Erro ao terminar tarefa",
+        type: "error",
+      });
+      setTimeout(
+        () => setToastTerminar({ open: false, message: "", type: "" }),
+        3000,
+      );
+    }
   };
 
   const pularFotoDepois = () => {
@@ -1167,25 +1318,6 @@ function FuncionarioServicoDia() {
                         </button>
                       </div>
                     </div>
-
-                    {/* Observação (opcional) */}
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Observação (opcional)
-                      </label>
-                      <textarea
-                        value={pausaForm.observacao}
-                        onChange={(e) =>
-                          setPausaForm({
-                            ...pausaForm,
-                            observacao: e.target.value,
-                          })
-                        }
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
-                        rows="2"
-                        placeholder="Ex: Atraso no fornecimento de água"
-                      />
-                    </div>
                   </div>
 
                   {/* Botões */}
@@ -1406,6 +1538,20 @@ function FuncionarioServicoDia() {
                   <h3 className="text-xl font-bold mb-4">
                     Concluir Tarefa - {modalTerminar.tarefaNome}
                   </h3>
+
+                  {toastTerminar.open && (
+                    <div
+                      className={`mb-4 p-3 rounded text-sm ${
+                        toastTerminar.type === "success"
+                          ? "bg-green-100 text-green-700"
+                          : toastTerminar.type === "error"
+                            ? "bg-red-100 text-red-700"
+                            : "bg-blue-100 text-blue-700"
+                      }`}
+                    >
+                      {toastTerminar.message}
+                    </div>
+                  )}
 
                   {/* Preview da foto */}
                   <div className="flex justify-center mb-4">
