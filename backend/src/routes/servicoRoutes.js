@@ -67,7 +67,6 @@ router.get("/funcionario/proximos", authenticateToken, async (req, res) => {
        JOIN servico_funcionario sf ON s.id = sf.servico_id
        WHERE sf.funcionario_id = $1
          AND s.estado = 'agendado'
-         AND s.data_inicio_prevista >= CURRENT_DATE
        ORDER BY s.data_inicio_prevista ASC`,
       [req.user.id],
     );
@@ -1088,7 +1087,6 @@ router.get(
        JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
        WHERE sf.funcionario_id = $1
          AND s.estado = 'agendado'
-         AND s.data_inicio_prevista >= CURRENT_DATE
        ORDER BY s.data_inicio_prevista ASC
        LIMIT 1`,
         [req.user.id],
@@ -1176,7 +1174,6 @@ router.get(
        JOIN servico_funcionario sf ON s.id = sf.servico_id
        WHERE sf.funcionario_id = $1
          AND s.estado = 'agendado'
-         AND s.data_inicio_prevista >= CURRENT_DATE
        ORDER BY s.data_inicio_prevista ASC
        LIMIT 1`,
         [req.user.id],
