@@ -123,6 +123,12 @@ function FuncionarioServicoDia() {
     message: "",
     type: "",
   });
+  const [carregandoCloudinary, setCarregandoCloudinary] = useState(false);
+  const [toastIniciar, setToastIniciar] = useState({
+    open: false,
+    message: "",
+    type: "", // "success", "error", "info"
+  });
 
   const abrirModalTerminar = (tarefaId, tarefaNome) => {
     setModalTerminar({
@@ -295,6 +301,15 @@ function FuncionarioServicoDia() {
       registoDiarioId = res.data.id;
     } catch (err) {
       console.error("Erro ao obter registo diário:", err);
+      setToastIniciar({
+        open: true,
+        message: "Erro ao obter registo diário. Tente novamente.",
+        type: "error",
+      });
+      setTimeout(
+        () => setToastIniciar({ open: false, message: "", type: "" }),
+        3000,
+      );
       return;
     }
 
@@ -306,8 +321,15 @@ function FuncionarioServicoDia() {
       registo_diario_id: registoDiarioId,
       tarefa_servico_id: tarefaId,
       hora_inicio: horaInicio,
-      foto_antes_base64: fotoAntesBase64, // pode ser null se pulou
+      foto_antes_base64: fotoAntesBase64,
     };
+
+    setCarregandoCloudinary(true);
+    setToastIniciar({
+      open: true,
+      message: "A processar foto...",
+      type: "info",
+    });
 
     try {
       const response = await api.post("/api/registo-tarefa/iniciar", payload);
@@ -317,11 +339,30 @@ function FuncionarioServicoDia() {
         console.log("URL da foto no Cloudinary:", response.data.foto_url);
       }
 
-      // Fechar modal e atualizar estado local
+      setToastIniciar({
+        open: true,
+        message: "Tarefa iniciada com sucesso!",
+        type: "success",
+      });
+      setTimeout(
+        () => setToastIniciar({ open: false, message: "", type: "" }),
+        2000,
+      );
+
       fecharModal();
       setTarefaAtivaId(tarefaId);
     } catch (err) {
       console.error("Erro ao iniciar tarefa:", err.response?.data || err);
+
+      setToastIniciar({
+        open: true,
+        message:
+          "Erro ao processar foto. Clique em Pular para continuar sem foto.",
+        type: "error",
+      });
+      // Não fecha o modal, permite ao utilizador escolher "Pular"
+    } finally {
+      setCarregandoCloudinary(false);
     }
   };
 
@@ -856,7 +897,7 @@ function FuncionarioServicoDia() {
                                   )}
                                 </p>
                               </div>
-                              <div className="flex gap-2">
+                              <div className="flex flex-col sm:flex-row gap-2">
                                 {!isConcluida && !isAtiva && (
                                   <button
                                     onClick={() =>
@@ -875,7 +916,7 @@ function FuncionarioServicoDia() {
                                   </button>
                                 )}
                                 {isAtiva && (
-                                  <div className="flex gap-2">
+                                  <div className="flex flex-col sm:flex-row gap-2">
                                     {!pausaAtiva ? (
                                       <>
                                         <button
@@ -980,6 +1021,20 @@ function FuncionarioServicoDia() {
                     Iniciar {modalIniciar.tarefaNome}
                   </h3>
 
+                  {toastIniciar.open && (
+                    <div
+                      className={`mb-4 p-3 rounded text-sm ${
+                        toastIniciar.type === "success"
+                          ? "bg-green-100 text-green-700"
+                          : toastIniciar.type === "error"
+                            ? "bg-red-100 text-red-700"
+                            : "bg-blue-100 text-blue-700"
+                      }`}
+                    >
+                      {toastIniciar.message}
+                    </div>
+                  )}
+
                   {/* Preview da foto */}
                   <div className="mb-4 flex justify-center">
                     {carregandoFoto ? (
@@ -1014,7 +1069,7 @@ function FuncionarioServicoDia() {
                           : "bg-blue-600 hover:bg-blue-700 text-white"
                       }`}
                     >
-                      📷 Tirar foto
+                      Tirar foto
                     </button>
                     <button
                       onClick={pularFoto}
@@ -1038,14 +1093,20 @@ function FuncionarioServicoDia() {
                     </button>
                     <button
                       onClick={confirmarInicioTarefa}
-                      disabled={!fotoAntesBase64 && !pularConfirmado}
+                      disabled={
+                        (!fotoAntesBase64 && !pularConfirmado) ||
+                        carregandoCloudinary
+                      }
                       className={`px-4 py-2 bg-green-800 text-white rounded-lg ${
-                        !fotoAntesBase64 && !pularConfirmado
+                        (!fotoAntesBase64 && !pularConfirmado) ||
+                        carregandoCloudinary
                           ? "opacity-50 cursor-not-allowed"
                           : "hover:bg-green-900"
                       }`}
                     >
-                      Iniciar Tarefa
+                      {carregandoCloudinary
+                        ? "A processar..."
+                        : "Iniciar Tarefa"}
                     </button>
                   </div>
                 </div>
