@@ -30,7 +30,7 @@ function LocationMarker({
       const { lat, lng } = e.latlng;
       setPosition(e.latlng);
       setLocalizacao(`${lat},${lng}`);
-      if (onMoradaChange) onMoradaChange(lat, lng);
+      if (onMoradaChange) onMoradaChange(lat, lng, true);
       map.flyTo(e.latlng, map.getZoom());
     },
   });
@@ -43,7 +43,7 @@ function LocationMarker({
           const { lat, lng } = e.target.getLatLng();
           setPosition(e.target.getLatLng());
           setLocalizacao(`${lat},${lng}`);
-          if (onMoradaChange) onMoradaChange(lat, lng);
+          if (onMoradaChange) onMoradaChange(lat, lng, true);
         },
       }}
     />
@@ -98,15 +98,6 @@ function CriarPedido() {
     };
     fetchServicos();
   }, []);
-
-  useEffect(() => {
-    if (morada) {
-      // Usar setTimeout para evitar o warning de setState dentro do effect
-      setTimeout(() => {
-        setEnderecoPesquisa(morada);
-      }, 0);
-    }
-  }, [morada]);
 
   const handleServicoChange = (servicoId, checked) => {
     if (checked) {
@@ -176,7 +167,7 @@ function CriarPedido() {
         const latlng = { lat: latitude, lng: longitude };
         setPosition(latlng);
         setLocalizacao(`${latitude},${longitude}`);
-        buscarMorada(latitude, longitude); // ← ADICIONAR ESTA LINHA
+        buscarMorada(latitude, longitude, true);
         if (mapRef.current) {
           mapRef.current.flyTo(latlng, 15);
         }
@@ -253,7 +244,7 @@ function CriarPedido() {
     }
   };
 
-  const buscarMorada = async (lat, lng) => {
+  const buscarMorada = async (lat, lng, atualizarPesquisa = false) => {
     setCarregandoMorada(true);
     try {
       const response = await fetch(
@@ -262,9 +253,15 @@ function CriarPedido() {
       const data = await response.json();
       const moradaEncontrada = data.display_name || `${lat}, ${lng}`;
       setMorada(moradaEncontrada);
+      if (atualizarPesquisa) {
+        setEnderecoPesquisa(moradaEncontrada);
+      }
     } catch (err) {
       console.error(err);
       setMorada(`${lat}, ${lng}`);
+      if (atualizarPesquisa) {
+        setEnderecoPesquisa(`${lat}, ${lng}`);
+      }
     } finally {
       setCarregandoMorada(false);
     }
@@ -480,6 +477,7 @@ function CriarPedido() {
                     setPosition={setPosition}
                     setLocalizacao={setLocalizacao}
                     onMoradaChange={buscarMorada}
+                    setEnderecoPesquisa={setEnderecoPesquisa}
                   />
                 </MapContainer>
               </div>
