@@ -967,11 +967,12 @@ function getEstadoClass(estado) {
   const classes = {
     pendente: "bg-yellow-100 text-yellow-800",
     orçamentado: "bg-blue-100 text-blue-800",
+    enviado: "bg-indigo-100 text-indigo-800",
+    aprovado: "bg-green-100 text-green-800",
+    rejeitado: "bg-red-100 text-red-800",
     agendado: "bg-purple-100 text-purple-800",
     "em execução": "bg-orange-100 text-orange-800",
-    concluído: "bg-green-100 text-green-800",
-    rejeitado: "bg-red-100 text-red-800",
-    aprovado: "bg-green-100 text-green-800",
+    concluído: "bg-teal-100 text-teal-800",
     arquivado: "bg-gray-100 text-gray-800",
   };
   return classes[estado] || "bg-gray-100 text-gray-800";
