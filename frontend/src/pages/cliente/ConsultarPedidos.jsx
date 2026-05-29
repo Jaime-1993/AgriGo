@@ -18,8 +18,6 @@ function ConsultarPedidos() {
     titulo: "",
   });
   const [sucessoAvaliacao, setSucessoAvaliacao] = useState("");
-
-  // Modal de avaliação
   const [modalAvaliacao, setModalAvaliacao] = useState({
     open: false,
     servicoId: null,
@@ -43,6 +41,10 @@ function ConsultarPedidos() {
     pedidoId: null,
   });
   const [toast, setToast] = useState({ message: "", type: "" });
+  const [modalDesistir, setModalDesistir] = useState({
+    open: false,
+    pedidoId: null,
+  });
 
   const abrirVerAvaliacao = (avaliacao) => {
     setModalVerAvaliacao({ open: true, avaliacao });
@@ -304,6 +306,35 @@ function ConsultarPedidos() {
     }
   };
 
+  const handleDesistir = (pedidoId) => {
+    setModalDesistir({
+      open: true,
+      pedidoId: pedidoId,
+    });
+  };
+
+  const confirmarDesistir = async () => {
+    const { pedidoId } = modalDesistir;
+
+    try {
+      // Chamar a API para desistir do pedido
+      await api.put(`/api/pedidos/${pedidoId}/desistir`);
+
+      // Fechar modal
+      setModalDesistir({ open: false, pedidoId: null });
+
+      // Mostrar toast de sucesso
+      showToast("Pedido cancelado com sucesso", "success");
+
+      // Recarregar lista de pedidos
+      const res = await api.get("/api/pedidos");
+      setPedidos(res.data);
+    } catch (err) {
+      console.error(err);
+      showToast(err.response?.data?.erro || "Erro ao cancelar pedido", "error");
+    }
+  };
+
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
@@ -377,7 +408,7 @@ function ConsultarPedidos() {
                   const servico = extra.servico;
                   const loadingDet = carregandoDetalhe[pedido.id];
 
-                  // Determinar se deve mostrar "rejeitado" ou "aprovado" em vez de "orçamentado"
+                  // Determinar o estado a exibir
                   let estadoExibicao = pedido.estado;
                   if (pedido.estado === "orçamentado") {
                     if (pedido.orcamento_estado === "rejeitado") {
@@ -385,6 +416,11 @@ function ConsultarPedidos() {
                     } else if (pedido.orcamento_estado === "aprovado") {
                       estadoExibicao = "aprovado";
                     }
+                  } else if (
+                    pedido.estado === "concluído" &&
+                    pedido.orcamento_estado === "arquivado"
+                  ) {
+                    estadoExibicao = "arquivado";
                   }
 
                   return (
@@ -451,19 +487,49 @@ function ConsultarPedidos() {
                                 </h4>
                                 {!servico ? (
                                   orcamento ? (
-                                    <div className="text-center pt-2">
-                                      <button
-                                        onClick={() =>
-                                          abrirModalOrcamento(
-                                            orcamento,
-                                            pedido.id,
-                                          )
-                                        }
-                                        className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm"
-                                      >
-                                        Ver Orçamento
-                                      </button>
-                                    </div>
+                                    (() => {
+                                      const estadoArquivado =
+                                        orcamento.historico_estados?.find(
+                                          (e) => e.estado === "arquivado",
+                                        );
+                                      if (
+                                        pedido.estado === "concluído" &&
+                                        estadoArquivado
+                                      ) {
+                                        return (
+                                          <div className="text-center pt-2">
+                                            <p className="text-sm text-gray-500">
+                                              {estadoArquivado.observacao}
+                                            </p>
+                                          </div>
+                                        );
+                                      }
+                                      return (
+                                        <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
+                                          <button
+                                            onClick={() =>
+                                              abrirModalOrcamento(
+                                                orcamento,
+                                                pedido.id,
+                                              )
+                                            }
+                                            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm"
+                                          >
+                                            Ver Orçamento
+                                          </button>
+                                          {orcamento.estado === "enviado" && (
+                                            <button
+                                              onClick={() =>
+                                                handleDesistir(pedido.id)
+                                              }
+                                              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm"
+                                            >
+                                              Desistir
+                                            </button>
+                                          )}
+                                        </div>
+                                      );
+                                    })()
                                   ) : (
                                     <p className="text-sm text-gray-500">
                                       Ainda sem orçamento/serviço.
@@ -810,7 +876,7 @@ function ConsultarPedidos() {
                         modalOrcamento.pedidoId,
                       )
                     }
-                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm"
                   >
                     Rejeitar
                   </button>
@@ -822,7 +888,7 @@ function ConsultarPedidos() {
                         modalOrcamento.pedidoId,
                       )
                     }
-                    className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900"
+                    className="px-4 py-2 bg-green-800 text-white rounded-lg hover:bg-green-900 text-sm"
                   >
                     Aceitar
                   </button>
@@ -836,9 +902,38 @@ function ConsultarPedidos() {
                     pedidoId: null,
                   })
                 }
-                className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300"
+                className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 text-sm"
               >
                 Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmação para desistir */}
+      {modalDesistir.open && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6">
+            <h3 className="text-xl font-bold mb-4">Confirmar desistência</h3>
+            <p className="text-gray-600 mb-6">
+              Tem a certeza que pretende desistir deste pedido? Esta ação não
+              pode ser desfeita.
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={confirmarDesistir}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm"
+              >
+                Confirmar desistência
+              </button>
+              <button
+                onClick={() =>
+                  setModalDesistir({ open: false, pedidoId: null })
+                }
+                className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
+              >
+                Cancelar
               </button>
             </div>
           </div>
@@ -857,6 +952,7 @@ function getEstadoClass(estado) {
     concluído: "bg-green-100 text-green-800",
     rejeitado: "bg-red-100 text-red-800",
     aprovado: "bg-green-100 text-green-800",
+    arquivado: "bg-gray-100 text-gray-800",
   };
   return classes[estado] || "bg-gray-100 text-gray-800";
 }
