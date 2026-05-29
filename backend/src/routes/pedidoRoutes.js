@@ -370,4 +370,196 @@ router.get("/:id", async (req, res) => {
   }
 });
 
+// PUT /api/pedidos/:id/arquivar - arquivar pedido (apenas administrador)
+router.put("/:id/arquivar", authenticateToken, async (req, res) => {
+  // 1. Verificar se é administrador
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
+  }
+
+  const pedidoId = parseInt(req.params.id);
+  if (isNaN(pedidoId)) {
+    return res.status(400).json({ erro: "ID inválido" });
+  }
+
+  // Receber o motivo do body
+  const { motivo } = req.body; // "falta_aprovacao" ou "rejeicao"
+
+  let observacao;
+  if (motivo === "rejeicao") {
+    observacao = "Pedido arquivado por rejeição do orçamento";
+  } else {
+    observacao = "Pedido arquivado por falta de aprovação do orçamento";
+  }
+
+  try {
+    // Verificar se o pedido existe
+    const pedidoRes = await db.query(
+      "SELECT id, estado FROM pedido WHERE id = $1",
+      [pedidoId],
+    );
+    if (pedidoRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Pedido não encontrado" });
+    }
+
+    const pedido = pedidoRes.rows[0];
+
+    if (pedido.estado === "concluído") {
+      return res.status(400).json({ erro: "Pedido já está concluído" });
+    }
+
+    // Verificar se o pedido tem orçamento
+    const orcRes = await db.query(
+      "SELECT id FROM orcamento WHERE pedido_id = $1",
+      [pedidoId],
+    );
+    if (orcRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Pedido não tem orçamento" });
+    }
+    const orcamentoId = orcRes.rows[0].id;
+
+    // Obter a versão ativa do orçamento
+    const versaoRes = await db.query(
+      `SELECT id FROM versao_orcamento 
+       WHERE orcamento_id = $1 
+       ORDER BY versao DESC 
+       LIMIT 1`,
+      [orcamentoId],
+    );
+    if (versaoRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Orçamento sem versões" });
+    }
+    const versaoId = versaoRes.rows[0].id;
+
+    const client = await db.connect();
+
+    try {
+      await client.query("BEGIN");
+
+      await client.query(
+        "UPDATE pedido SET estado = 'concluído' WHERE id = $1",
+        [pedidoId],
+      );
+
+      await client.query(
+        `INSERT INTO orcamento_estado (versao_id, estado, observacao)
+         VALUES ($1, $2, $3)`,
+        [versaoId, "arquivado", observacao],
+      );
+
+      await client.query("COMMIT");
+
+      res.json({
+        mensagem: "Pedido arquivado com sucesso",
+        pedido_id: pedidoId,
+      });
+    } catch (err) {
+      await client.query("ROLLBACK");
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao arquivar pedido" });
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao arquivar pedido" });
+  }
+});
+
+// PUT /api/pedidos/:id/desistir - cliente desiste do pedido
+router.put("/:id/desistir", authenticateToken, async (req, res) => {
+  // 1. Verificar se é cliente
+  if (req.user.perfil !== "cliente") {
+    return res.status(403).json({ erro: "Apenas clientes podem desistir" });
+  }
+
+  const pedidoId = parseInt(req.params.id);
+  if (isNaN(pedidoId)) {
+    return res.status(400).json({ erro: "ID inválido" });
+  }
+
+  try {
+    // 2. Verificar se o pedido existe e pertence ao cliente
+    const pedidoRes = await db.query(
+      "SELECT id, estado, cliente_id FROM pedido WHERE id = $1",
+      [pedidoId],
+    );
+    if (pedidoRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Pedido não encontrado" });
+    }
+
+    const pedido = pedidoRes.rows[0];
+
+    // 3. Verificar se o pedido pertence ao cliente autenticado
+    if (pedido.cliente_id !== req.user.id) {
+      return res.status(403).json({ erro: "Este pedido não lhe pertence" });
+    }
+
+    // 4. Verificar se o pedido está no estado correto para desistir
+    if (pedido.estado !== "orçamentado") {
+      return res.status(400).json({
+        erro: "Apenas pedidos com orçamento enviado podem ser cancelados",
+      });
+    }
+
+    // 5. Verificar se o pedido tem orçamento
+    const orcRes = await db.query(
+      "SELECT id FROM orcamento WHERE pedido_id = $1",
+      [pedidoId],
+    );
+    if (orcRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Pedido não tem orçamento" });
+    }
+    const orcamentoId = orcRes.rows[0].id;
+
+    // 6. Obter a versão ativa do orçamento (a mais recente)
+    const versaoRes = await db.query(
+      `SELECT id FROM versao_orcamento 
+       WHERE orcamento_id = $1 
+       ORDER BY versao DESC 
+       LIMIT 1`,
+      [orcamentoId],
+    );
+    if (versaoRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Orçamento sem versões" });
+    }
+    const versaoId = versaoRes.rows[0].id;
+
+    const client = await db.connect();
+
+    try {
+      await client.query("BEGIN");
+
+      // 7. Atualizar estado do pedido para 'concluído'
+      await client.query(
+        "UPDATE pedido SET estado = 'concluído' WHERE id = $1",
+        [pedidoId],
+      );
+
+      // 8. Registar estado 'arquivado' no orçamento com observação
+      await client.query(
+        `INSERT INTO orcamento_estado (versao_id, estado, observacao)
+         VALUES ($1, $2, $3)`,
+        [versaoId, "arquivado", "Cliente desistiu do pedido"],
+      );
+
+      await client.query("COMMIT");
+
+      res.json({
+        mensagem: "Pedido cancelado com sucesso",
+        pedido_id: pedidoId,
+      });
+    } catch (err) {
+      await client.query("ROLLBACK");
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao cancelar pedido" });
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao cancelar pedido" });
+  }
+});
+
 module.exports = router;
