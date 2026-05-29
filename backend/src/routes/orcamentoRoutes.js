@@ -55,11 +55,11 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 
   // VERIFICAR DUPLICADOS NO ARRAY DE ITENS
-  const servicosIds = itens.map(item => item.servico_parametrizado_id);
+  const servicosIds = itens.map((item) => item.servico_parametrizado_id);
   const hasDuplicates = new Set(servicosIds).size !== servicosIds.length;
   if (hasDuplicates) {
-    return res.status(400).json({ 
-      erro: "Não é possível adicionar o mesmo serviço mais que uma vez no orçamento" 
+    return res.status(400).json({
+      erro: "Não é possível adicionar o mesmo serviço mais que uma vez no orçamento",
     });
   }
 
@@ -439,5 +439,118 @@ router.put(
     }
   },
 );
+
+// GET /api/orcamentos/pedido/:pedidoId/versoes - obter todas as versões do orçamento
+router.get("/pedido/:pedidoId/versoes", authenticateToken, async (req, res) => {
+  const pedidoId = parseInt(req.params.pedidoId);
+  if (isNaN(pedidoId)) {
+    return res.status(400).json({ erro: "pedidoId inválido" });
+  }
+
+  // Verificar permissão: administrador ou dono do pedido
+  const temPermissao = await isDonoPedido(
+    req.user.id,
+    pedidoId,
+    req.user.perfil,
+  );
+  if (!temPermissao) {
+    return res
+      .status(403)
+      .json({ erro: "Sem permissão para aceder a este pedido" });
+  }
+
+  try {
+    // Buscar o orçamento associado ao pedido
+    const orcRes = await db.query(
+      "SELECT id FROM orcamento WHERE pedido_id = $1",
+      [pedidoId],
+    );
+    if (orcRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Pedido não tem orçamento" });
+    }
+    const orcamentoId = orcRes.rows[0].id;
+
+    // Buscar todas as versões do orçamento
+    const versoesRes = await db.query(
+      `SELECT 
+        vo.id as versao_id,
+        vo.versao,
+        vo.data_criacao,
+        o.duracao_estimada_horas
+       FROM versao_orcamento vo
+       JOIN orcamento o ON vo.orcamento_id = o.id
+       WHERE vo.orcamento_id = $1
+       ORDER BY vo.versao ASC`,
+      [orcamentoId],
+    );
+
+    if (versoesRes.rows.length === 0) {
+      return res.status(404).json({ erro: "Nenhuma versão encontrada" });
+    }
+
+    // Para cada versão, buscar os itens e o estado atual
+    const versoes = [];
+    for (const versao of versoesRes.rows) {
+      // Buscar o estado atual da versão (último estado por ordem cronológica)
+      const estadoRes = await db.query(
+        `SELECT estado, data_hora, observacao 
+         FROM orcamento_estado 
+         WHERE versao_id = $1 
+         ORDER BY data_hora DESC 
+         LIMIT 1`,
+        [versao.versao_id],
+      );
+      const estadoAtual = estadoRes.rows[0]?.estado || "desconhecido";
+      const dataHora = estadoRes.rows[0]?.data_hora || versao.data_criacao;
+
+      // Buscar os itens da versão
+      const itensRes = await db.query(
+        `SELECT 
+          os.servico_parametrizado_id,
+          os.quantidade,
+          os.preco_unitario,
+          sp.nome
+         FROM orcamento_servico os
+         JOIN servico_parametrizado sp ON os.servico_parametrizado_id = sp.id
+         WHERE os.versao_id = $1`,
+        [versao.versao_id],
+      );
+
+      // Calcular o total da versão
+      let total = 0;
+      const itens = itensRes.rows.map((item) => {
+        const subtotal =
+          parseFloat(item.quantidade) * parseFloat(item.preco_unitario);
+        total += subtotal;
+        return {
+          servico_parametrizado_id: item.servico_parametrizado_id,
+          nome: item.nome,
+          quantidade: parseFloat(item.quantidade),
+          preco_unitario: parseFloat(item.preco_unitario),
+          subtotal: subtotal,
+        };
+      });
+
+      versoes.push({
+        versao: versao.versao,
+        versao_id: versao.versao_id,
+        estado: estadoAtual,
+        data_hora: dataHora,
+        duracao_estimada_horas: parseFloat(versao.duracao_estimada_horas),
+        itens: itens,
+        total: total,
+      });
+    }
+
+    res.json({
+      pedido_id: pedidoId,
+      orcamento_id: orcamentoId,
+      versoes: versoes,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao consultar versões do orçamento" });
+  }
+});
 
 module.exports = router;

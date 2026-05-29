@@ -35,6 +35,7 @@ function AdminPedidosRejeitados() {
 
   const [carregandoModal, setCarregandoModal] = useState(false);
   const [toast, setToast] = useState({ message: "", type: "" });
+  const [versoesOrcamento, setVersoesOrcamento] = useState({});
 
   useEffect(() => {
     const fetchPedidos = async () => {
@@ -286,6 +287,24 @@ function AdminPedidosRejeitados() {
     setTimeout(() => setToast({ message: "", type: "" }), 3000);
   };
 
+  const buscarHistoricoOrcamentos = async (pedidoId) => {
+    // Se já temos o histórico deste pedido, não buscar novamente
+    if (versoesOrcamento[pedidoId]) return;
+
+    try {
+      const response = await api.get(
+        `/api/orcamentos/pedido/${pedidoId}/versoes`,
+      );
+      setVersoesOrcamento((prev) => ({
+        ...prev,
+        [pedidoId]: response.data,
+      }));
+      console.log(`Histórico do pedido ${pedidoId}:`, response.data);
+    } catch (err) {
+      console.error(`Erro ao buscar histórico do pedido ${pedidoId}:`, err);
+    }
+  };
+
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
@@ -339,9 +358,6 @@ function AdminPedidosRejeitados() {
               <div className="space-y-2">
                 {pedidos.map((pedido) => {
                   const isExpanded = expandedId === pedido.id;
-                  const orcamento = pedido.orcamento;
-                  const duracao =
-                    parseFloat(orcamento?.duracao_estimada_horas) || 0;
                   return (
                     <div
                       key={pedido.id}
@@ -349,9 +365,12 @@ function AdminPedidosRejeitados() {
                     >
                       <div
                         className={`flex flex-wrap justify-between items-center p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
-                        onClick={() =>
-                          setExpandedId(isExpanded ? null : pedido.id)
-                        }
+                        onClick={() => {
+                          if (!isExpanded) {
+                            buscarHistoricoOrcamentos(pedido.id);
+                          }
+                          setExpandedId(isExpanded ? null : pedido.id);
+                        }}
                       >
                         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                           <span className="font-semibold text-gray-800">
@@ -402,77 +421,96 @@ function AdminPedidosRejeitados() {
                                 <p>{pedido.observacoes}</p>
                               </div>
                             )}
-                            {orcamento && orcamento.itens && (
-                              <div>
-                                <h4 className="font-semibold">
-                                  Orçamento #{orcamento.versao} (rejeitado)
-                                </h4>
-                                <div className="mt-2 space-y-2">
-                                  {orcamento.itens.map((item, idx) => {
-                                    const qtd = parseFloat(item.quantidade);
-                                    const preco = parseFloat(
-                                      item.preco_unitario,
-                                    );
-                                    const subtotal = qtd * preco;
-                                    const isServicoPersonalizado =
-                                      item.servico_parametrizado_id === 999;
 
-                                    return (
-                                      <div key={idx} className="border-b pb-2">
-                                        <div className="font-medium">
-                                          {item.nome}
-                                        </div>
-                                        <div className="text-sm">
-                                          Quantidade:{" "}
-                                          {isNaN(qtd) ? "0.00" : qtd.toFixed(2)}{" "}
-                                          {isServicoPersonalizado
-                                            ? "horas"
-                                            : "m²"}
-                                        </div>
-                                        <div className="text-sm">
-                                          Preço unitário:{" "}
-                                          {isNaN(preco)
-                                            ? "0.00"
-                                            : preco.toFixed(2)}{" "}
-                                          €
-                                        </div>
-                                        <div className="text-sm font-semibold">
-                                          Subtotal:{" "}
-                                          {isNaN(subtotal)
-                                            ? "0.00"
-                                            : subtotal.toFixed(2)}{" "}
-                                          €
+                            {/* Todas as versões do orçamento (da 1 à mais recente) */}
+                            {versoesOrcamento[pedido.id]?.versoes &&
+                              versoesOrcamento[pedido.id].versoes.length >
+                                0 && (
+                                <div>
+                                  {versoesOrcamento[pedido.id].versoes.map(
+                                    (versao) => (
+                                      <div
+                                        key={versao.versao_id}
+                                        className="border border-red-200 rounded-lg p-3 bg-red-50 mb-3"
+                                      >
+                                        <h4 className="font-semibold text-red-800 mb-2">
+                                          Orçamento #{versao.versao} (
+                                          {versao.estado})
+                                        </h4>
+                                        <div className="space-y-2">
+                                          {versao.itens.map((item, idx) => {
+                                            const subtotal =
+                                              item.subtotal ||
+                                              item.quantidade *
+                                                item.preco_unitario;
+                                            const isServicoPersonalizado =
+                                              item.servico_parametrizado_id ===
+                                              999;
+
+                                            return (
+                                              <div
+                                                key={idx}
+                                                className="border-b border-red-100 pb-2"
+                                              >
+                                                <div className="font-medium">
+                                                  {item.nome}
+                                                </div>
+                                                <div className="text-sm">
+                                                  Quantidade:{" "}
+                                                  {item.quantidade.toFixed(2)}{" "}
+                                                  {isServicoPersonalizado
+                                                    ? "horas"
+                                                    : "m²"}
+                                                </div>
+                                                <div className="text-sm">
+                                                  Preço unitário:{" "}
+                                                  {item.preco_unitario.toFixed(
+                                                    2,
+                                                  )}{" "}
+                                                  €
+                                                </div>
+                                                <div className="text-sm font-semibold">
+                                                  Subtotal:{" "}
+                                                  {subtotal.toFixed(2)} €
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                          <div className="text-lg font-bold text-right pt-2">
+                                            Total: {versao.total.toFixed(2)} €
+                                          </div>
+                                          <div className="text-sm text-gray-600">
+                                            Duração estimada:{" "}
+                                            {versao.duracao_estimada_horas.toFixed(
+                                              2,
+                                            )}{" "}
+                                            horas
+                                          </div>
+                                          <div className="text-xs text-gray-500">
+                                            Data:{" "}
+                                            {formatarData(
+                                              versao.data_hora,
+                                              true,
+                                            )}
+                                          </div>
                                         </div>
                                       </div>
-                                    );
-                                  })}
-                                  <div className="text-lg font-bold text-right pt-2">
-                                    Total:{" "}
-                                    {orcamento.itens
-                                      .reduce(
-                                        (acc, item) =>
-                                          acc +
-                                          parseFloat(item.quantidade) *
-                                            parseFloat(item.preco_unitario),
-                                        0,
-                                      )
-                                      .toFixed(2)}{" "}
-                                    €
-                                  </div>
-                                  <div className="text-sm text-gray-600">
-                                    Duração estimada: {duracao.toFixed(2)} horas
+                                    ),
+                                  )}
+
+                                  {/* Botão Criar novo orçamento (após todas as versões) */}
+                                  <div className="pt-2">
+                                    <button
+                                      onClick={() =>
+                                        abrirModalOrcamento(pedido)
+                                      }
+                                      className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm"
+                                    >
+                                      Criar novo orçamento
+                                    </button>
                                   </div>
                                 </div>
-                                <div className="pt-2">
-                                  <button
-                                    onClick={() => abrirModalOrcamento(pedido)}
-                                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm"
-                                  >
-                                    Criar novo orçamento
-                                  </button>
-                                </div>
-                              </div>
-                            )}
+                              )}
                           </div>
                         </div>
                       )}
