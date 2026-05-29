@@ -502,6 +502,21 @@ function ConsultarPedidos() {
                                             <div className="text-sm text-gray-600">
                                               {ev.descricao}
                                             </div>
+                                            {/* Botão Ver orçamento - aparece no evento Agendado */}
+                                            {ev.estado === "Agendado" &&
+                                              orcamento && (
+                                                <button
+                                                  onClick={() =>
+                                                    abrirModalOrcamento(
+                                                      orcamento,
+                                                      pedido.id,
+                                                    )
+                                                  }
+                                                  className="mt-1 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                >
+                                                  Ver orçamento
+                                                </button>
+                                              )}
                                             {ev.estado === "Tarefa" &&
                                               ev.fotos &&
                                               ev.fotos.length > 0 && (
@@ -731,6 +746,7 @@ function ConsultarPedidos() {
         </div>
       )}
 
+      {/* Modal de Orçamento */}
       {modalOrcamento.open && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl max-w-lg w-full p-6 max-h-[90vh] overflow-auto">
