@@ -517,7 +517,11 @@ function ConsultarPedidos() {
                                           >
                                             Ver Orçamento
                                           </button>
-                                          {orcamento.estado === "enviado" && (
+                                          {![
+                                            "agendado",
+                                            "em execução",
+                                            "concluído",
+                                          ].includes(pedido.estado) && (
                                             <button
                                               onClick={() =>
                                                 handleDesistir(pedido.id)
@@ -531,9 +535,25 @@ function ConsultarPedidos() {
                                       );
                                     })()
                                   ) : (
-                                    <p className="text-sm text-gray-500">
-                                      Ainda sem orçamento/serviço.
-                                    </p>
+                                    <div className="text-center pt-2">
+                                      <p className="text-sm text-gray-500 mb-3">
+                                        Ainda sem orçamento/serviço.
+                                      </p>
+                                      {![
+                                        "agendado",
+                                        "em execução",
+                                        "concluído",
+                                      ].includes(pedido.estado) && (
+                                        <button
+                                          onClick={() =>
+                                            handleDesistir(pedido.id)
+                                          }
+                                          className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm"
+                                        >
+                                          Desistir
+                                        </button>
+                                      )}
+                                    </div>
                                   )
                                 ) : (
                                   <div className="relative">

@@ -496,45 +496,72 @@ router.put("/:id/desistir", authenticateToken, async (req, res) => {
     }
 
     // 4. Verificar se o pedido está no estado correto para desistir
-    if (pedido.estado !== "orçamentado") {
+    if (!["pendente", "orçamentado"].includes(pedido.estado)) {
       return res.status(400).json({
-        erro: "Apenas pedidos com orçamento enviado podem ser cancelados",
+        erro: "Apenas pedidos pendentes ou com orçamento podem ser cancelados",
       });
     }
-
-    // 5. Verificar se o pedido tem orçamento
-    const orcRes = await db.query(
-      "SELECT id FROM orcamento WHERE pedido_id = $1",
-      [pedidoId],
-    );
-    if (orcRes.rows.length === 0) {
-      return res.status(404).json({ erro: "Pedido não tem orçamento" });
-    }
-    const orcamentoId = orcRes.rows[0].id;
-
-    // 6. Obter a versão ativa do orçamento (a mais recente)
-    const versaoRes = await db.query(
-      `SELECT id FROM versao_orcamento 
-       WHERE orcamento_id = $1 
-       ORDER BY versao DESC 
-       LIMIT 1`,
-      [orcamentoId],
-    );
-    if (versaoRes.rows.length === 0) {
-      return res.status(404).json({ erro: "Orçamento sem versões" });
-    }
-    const versaoId = versaoRes.rows[0].id;
 
     const client = await db.connect();
 
     try {
       await client.query("BEGIN");
 
-      // 7. Atualizar estado do pedido para 'concluído'
+      // 5. Atualizar estado do pedido para 'concluído'
       await client.query(
         "UPDATE pedido SET estado = 'concluído' WHERE id = $1",
         [pedidoId],
       );
+
+      // 6. Verificar se o pedido tem orçamento
+      const orcRes = await client.query(
+        "SELECT id FROM orcamento WHERE pedido_id = $1",
+        [pedidoId],
+      );
+
+      let versaoId = null;
+      if (orcRes.rows.length > 0) {
+        const orcamentoId = orcRes.rows[0].id;
+        const versaoRes = await client.query(
+          `SELECT id FROM versao_orcamento 
+           WHERE orcamento_id = $1 
+           ORDER BY versao DESC 
+           LIMIT 1`,
+          [orcamentoId],
+        );
+        if (versaoRes.rows.length > 0) {
+          versaoId = versaoRes.rows[0].id;
+        }
+      }
+
+      // 7. Se não existir versão, criar um orçamento dummy
+      if (!versaoId) {
+        // Buscar o primeiro administrador disponível
+        const adminRes = await client.query(
+          "SELECT id FROM administrador LIMIT 1",
+        );
+
+        let adminId = 1; // fallback
+        if (adminRes.rows.length > 0) {
+          adminId = adminRes.rows[0].id;
+        }
+
+        // Criar orçamento dummy
+        const newOrcamento = await client.query(
+          `INSERT INTO orcamento (pedido_id, duracao_estimada_horas)
+           VALUES ($1, 0) RETURNING id`,
+          [pedidoId],
+        );
+        const newOrcamentoId = newOrcamento.rows[0].id;
+
+        // Criar versão 1 do orçamento dummy
+        const newVersao = await client.query(
+          `INSERT INTO versao_orcamento (orcamento_id, versao, criado_por)
+           VALUES ($1, 1, $2) RETURNING id`,
+          [newOrcamentoId, adminId],
+        );
+        versaoId = newVersao.rows[0].id;
+      }
 
       // 8. Registar estado 'arquivado' no orçamento com observação
       await client.query(
