@@ -254,6 +254,14 @@ function AdminPedidosAguardamAprovacao() {
                                           <div className="text-xs text-gray-500">
                                             Estado: {versao.estado}
                                           </div>
+                                          {/* Data/hora da versão - ADICIONADO */}
+                                          <div className="text-xs text-gray-400 mt-1">
+                                            Data:{" "}
+                                            {formatarData(
+                                              versao.data_hora,
+                                              true,
+                                            )}
+                                          </div>
                                         </div>
                                       </div>
                                     );
