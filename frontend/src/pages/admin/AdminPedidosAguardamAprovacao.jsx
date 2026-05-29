@@ -10,6 +10,11 @@ function AdminPedidosAguardamAprovacao() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [expandedId, setExpandedId] = useState(null);
+  const [modalArquivar, setModalArquivar] = useState({
+    open: false,
+    pedidoId: null,
+  });
+  const [toast, setToast] = useState({ message: "", type: "" });
 
   useEffect(() => {
     const fetchPedidos = async () => {
@@ -39,6 +44,39 @@ function AdminPedidosAguardamAprovacao() {
       });
     }
     return d.toLocaleDateString("pt-PT");
+  };
+
+  const handleArquivar = (pedidoId) => {
+    setModalArquivar({
+      open: true,
+      pedidoId: pedidoId,
+    });
+  };
+
+  const confirmarArquivar = async () => {
+    const { pedidoId } = modalArquivar;
+
+    try {
+      await api.put(`/api/pedidos/${pedidoId}/arquivar`, {
+        motivo: "falta_aprovacao",
+      });
+
+      setModalArquivar({ open: false, pedidoId: null });
+
+      showToast("Pedido arquivado com sucesso", "success");
+
+      // Recarregar lista de pedidos
+      const res = await api.get("/api/pedidos/admin/orcamentos-pendentes");
+      setPedidos(res.data);
+    } catch (err) {
+      console.error(err);
+      showToast(err.response?.data?.erro || "Erro ao arquivar pedido", "error");
+    }
+  };
+
+  const showToast = (message, type = "success") => {
+    setToast({ message, type });
+    setTimeout(() => setToast({ message: "", type: "" }), 3000);
   };
 
   return (
@@ -163,13 +201,18 @@ function AdminPedidosAguardamAprovacao() {
                               </h4>
                               {pedido.versoes && pedido.versoes.length > 0 ? (
                                 <div className="space-y-4">
-                                  {pedido.versoes.map((versao, idx) => {
+                                  {pedido.versoes.map((versao, idx, array) => {
                                     const duracao =
                                       parseFloat(
                                         versao.duracao_estimada_horas,
                                       ) || 0;
                                     const isRejeitado =
                                       versao.estado === "rejeitado";
+                                    const isUltimaVersao =
+                                      idx === array.length - 1;
+                                    const isPendente =
+                                      versao.estado === "enviado";
+
                                     return (
                                       <div
                                         key={idx}
@@ -254,7 +297,6 @@ function AdminPedidosAguardamAprovacao() {
                                           <div className="text-xs text-gray-500">
                                             Estado: {versao.estado}
                                           </div>
-                                          {/* Data/hora da versão - ADICIONADO */}
                                           <div className="text-xs text-gray-400 mt-1">
                                             Data:{" "}
                                             {formatarData(
@@ -263,6 +305,18 @@ function AdminPedidosAguardamAprovacao() {
                                             )}
                                           </div>
                                         </div>
+                                        {isUltimaVersao && isPendente && (
+                                          <div className="pt-2 flex justify-center">
+                                            <button
+                                              onClick={() =>
+                                                handleArquivar(pedido.id)
+                                              }
+                                              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm"
+                                            >
+                                              Arquivar pedido
+                                            </button>
+                                          </div>
+                                        )}
                                       </div>
                                     );
                                   })}
@@ -279,6 +333,37 @@ function AdminPedidosAguardamAprovacao() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Modal de confirmação para arquivar */}
+            {modalArquivar.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                <div className="bg-white rounded-xl max-w-md w-full p-6">
+                  <h3 className="text-xl font-bold mb-4">
+                    Confirmar arquivamento
+                  </h3>
+                  <p className="text-gray-600 mb-6">
+                    Tem a certeza que pretende arquivar este pedido? Esta ação
+                    não pode ser desfeita.
+                  </p>
+                  <div className="flex justify-end gap-3">
+                    <button
+                      onClick={() =>
+                        setModalArquivar({ open: false, pedidoId: null })
+                      }
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={confirmarArquivar}
+                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                    >
+                      Confirmar arquivamento
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>
