@@ -64,27 +64,31 @@ function ConsultarPedidos() {
 
   const acaoOrcamento = async (versaoId, acao, pedidoId) => {
     try {
-      const body = acao === "rejeitar" ? {} : {}; // sem observação
+      const body = acao === "rejeitar" ? {} : {};
       await api.put(`/api/orcamentos/versoes/${versaoId}/${acao}`, body);
       showToast(
         `Orçamento ${acao === "aprovar" ? "aprovado" : "rejeitado"} com sucesso!`,
         "success",
       );
 
-      // Actualizar o estado local do orçamento para o novo estado (evita recarregar tudo)
+      // Recarregar a lista de pedidos para refletir o novo estado (agendado/orçamentado)
+      const res = await api.get("/api/pedidos");
+      setPedidos(res.data);
+
+      // Limpar os detalhes do pedido para forçar recarga na próxima expansão
       setDetalhes((prev) => {
-        const pedidoDetails = prev[pedidoId];
-        if (!pedidoDetails) return prev;
-        const novoOrcamento = {
-          ...pedidoDetails.orcamento,
-          estado: acao === "aprovar" ? "aprovado" : "rejeitado",
-        };
-        return {
-          ...prev,
-          [pedidoId]: { ...pedidoDetails, orcamento: novoOrcamento },
-        };
+        const novosDetalhes = { ...prev };
+        delete novosDetalhes[pedidoId];
+        return novosDetalhes;
       });
+
+      // Fechar o modal de orçamento
       setModalOrcamento({ open: false, orcamento: null, pedidoId: null });
+
+      // Se o pedido estiver expandido, fechá-lo para evitar inconsistência visual
+      if (expandedId === pedidoId) {
+        setExpandedId(null);
+      }
     } catch (err) {
       const msg = err.response?.data?.erro || `Erro ao ${acao} orçamento.`;
       showToast(msg, "error");
@@ -317,18 +321,26 @@ function ConsultarPedidos() {
     const { pedidoId } = modalDesistir;
 
     try {
-      // Chamar a API para desistir do pedido
       await api.put(`/api/pedidos/${pedidoId}/desistir`);
 
-      // Fechar modal
       setModalDesistir({ open: false, pedidoId: null });
-
-      // Mostrar toast de sucesso
       showToast("Pedido cancelado com sucesso", "success");
 
       // Recarregar lista de pedidos
       const res = await api.get("/api/pedidos");
       setPedidos(res.data);
+
+      // Limpar os detalhes do pedido para forçar recarga na próxima expansão
+      setDetalhes((prev) => {
+        const novosDetalhes = { ...prev };
+        delete novosDetalhes[pedidoId];
+        return novosDetalhes;
+      });
+
+      // Se o pedido estiver expandido, fechá‑lo para evitar inconsistência visual
+      if (expandedId === pedidoId) {
+        setExpandedId(null);
+      }
     } catch (err) {
       console.error(err);
       showToast(err.response?.data?.erro || "Erro ao cancelar pedido", "error");
