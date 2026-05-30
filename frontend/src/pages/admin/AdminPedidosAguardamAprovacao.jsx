@@ -111,6 +111,13 @@ function AdminPedidosAguardamAprovacao() {
           </div>
 
           <div className="p-6">
+            {toast.message && (
+              <div
+                className={`p-3 rounded mb-4 ${toast.type === "success" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+              >
+                {toast.message}
+              </div>
+            )}
             {erro && (
               <div className="bg-red-100 text-red-700 p-3 rounded mb-4">
                 {erro}
