@@ -36,6 +36,10 @@ function AdminPedidosRejeitados() {
   const [carregandoModal, setCarregandoModal] = useState(false);
   const [toast, setToast] = useState({ message: "", type: "" });
   const [versoesOrcamento, setVersoesOrcamento] = useState({});
+  const [modalArquivar, setModalArquivar] = useState({
+    open: false,
+    pedidoId: null,
+  });
 
   useEffect(() => {
     const fetchPedidos = async () => {
@@ -307,6 +311,32 @@ function AdminPedidosRejeitados() {
     }
   };
 
+  const handleArquivar = (pedidoId) => {
+    setModalArquivar({ open: true, pedidoId });
+  };
+
+  const confirmarArquivar = async () => {
+    const { pedidoId } = modalArquivar;
+    if (!pedidoId) return;
+
+    try {
+      // Usar motivo "rejeicao" para orçamentos rejeitados
+      await api.put(`/api/pedidos/${pedidoId}/arquivar`, {
+        motivo: "rejeicao",
+      });
+
+      setModalArquivar({ open: false, pedidoId: null });
+      showToast("Pedido arquivado com sucesso", "success");
+
+      // Recarregar a lista de orçamentos rejeitados
+      const res = await api.get("/api/pedidos/admin/orcamentos-rejeitados");
+      setPedidos(res.data);
+    } catch (err) {
+      console.error(err);
+      showToast(err.response?.data?.erro || "Erro ao arquivar pedido", "error");
+    }
+  };
+
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
@@ -503,7 +533,7 @@ function AdminPedidosRejeitados() {
                                     ),
                                   )}
 
-                                  <div className="pt-2">
+                                  <div className="pt-2 flex justify-center gap-3">
                                     <button
                                       onClick={() =>
                                         abrirModalOrcamento(pedido)
@@ -511,6 +541,12 @@ function AdminPedidosRejeitados() {
                                       className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm"
                                     >
                                       Criar novo orçamento
+                                    </button>
+                                    <button
+                                      onClick={() => handleArquivar(pedido.id)}
+                                      className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm"
+                                    >
+                                      Arquivar pedido
                                     </button>
                                   </div>
                                 </div>
@@ -521,6 +557,36 @@ function AdminPedidosRejeitados() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {modalArquivar.open && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                <div className="bg-white rounded-xl max-w-md w-full p-6">
+                  <h3 className="text-xl font-bold mb-4">
+                    Confirmar arquivamento
+                  </h3>
+                  <p className="text-gray-600 mb-6">
+                    Tem a certeza que pretende arquivar este pedido? Esta ação
+                    não pode ser desfeita.
+                  </p>
+                  <div className="flex justify-end gap-3">
+                    <button
+                      onClick={() =>
+                        setModalArquivar({ open: false, pedidoId: null })
+                      }
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={confirmarArquivar}
+                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm"
+                    >
+                      Confirmar arquivamento
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>
