@@ -85,19 +85,24 @@ function AdminPedidosRejeitados() {
         precoUnitario += parseFloat(t.custo_estimado);
         duracaoTotal += parseFloat(t.duracao_estimada_horas);
       }
+      const quantidade = parseFloat(s.quantidade);
+      const subtotal = quantidade * precoUnitario;
+
       itensBase.push({
         servico_parametrizado_id: s.servico_parametrizado_id,
         nome: s.nome,
-        quantidade: parseFloat(s.quantidade),
+        quantidade: quantidade,
         preco_unitario: precoUnitario,
+        subtotal: subtotal,
         tarefas: tarefas.map((t) => ({
           nome: t.nome,
-          duracao_por_m2: t.duracao_estimada_horas,
-          custo_por_m2: t.custo_estimado,
+          duracao_por_m2: parseFloat(t.duracao_estimada_horas),
+          custo_por_m2: parseFloat(t.custo_estimado),
         })),
         duracao_total_por_m2: duracaoTotal,
       });
     }
+
     const outro = extrairOutroServico(pedido.observacoes);
     if (outro) {
       itensBase.push({
@@ -105,15 +110,16 @@ function AdminPedidosRejeitados() {
         nome: `Outro: ${outro.descricao}`,
         quantidade: outro.quantidade,
         preco_unitario: 0,
+        subtotal: 0,
         tarefas: [],
         duracao_total_por_m2: 0,
         isOutro: true,
         duracao: 0,
       });
     }
+
     setItensOrcamento(itensBase);
     setModalOrcamento({ open: true, pedido });
-
     setCarregandoModal(false);
   };
 
@@ -124,7 +130,6 @@ function AdminPedidosRejeitados() {
     );
     if (!servico) return;
 
-    // VERIFICAR SE JÁ EXISTE NA LISTA
     const jaExiste = itensOrcamento.some(
       (item) => item.servico_parametrizado_id === servico.id,
     );
@@ -143,6 +148,7 @@ function AdminPedidosRejeitados() {
         nome: servico.nome,
         quantidade: 1,
         preco_unitario: 0,
+        subtotal: 0,
         tarefas: [],
         duracao_total_por_m2: 0,
         isOutro: true,
@@ -152,6 +158,7 @@ function AdminPedidosRejeitados() {
       setNovoServicoSelecionado("");
       return;
     }
+
     const tarefas = await buscarTarefasServico(servico.id);
     let duracaoTotal = 0;
     let custoTotal = 0;
@@ -164,11 +171,15 @@ function AdminPedidosRejeitados() {
       duracaoTotal += t.duracao_por_m2;
       custoTotal += t.custo_por_m2;
     }
+
+    const quantidadeNum = parseFloat(novaQuantidade) || 0;
+
     const novoItem = {
       servico_parametrizado_id: servico.id,
       nome: servico.nome,
-      quantidade: novaQuantidade,
+      quantidade: quantidadeNum,
       preco_unitario: custoTotal,
+      subtotal: quantidadeNum * custoTotal,
       tarefas: tarefasDetalhadas,
       duracao_total_por_m2: duracaoTotal,
     };
@@ -186,13 +197,15 @@ function AdminPedidosRejeitados() {
     const item = novosItens[index];
     if (item.isOutro) {
       item.quantidade = novaQuantidade;
+      item.subtotal = 0;
     } else {
       item.quantidade = novaQuantidade;
-      let custoTotal = 0;
+      let custoTotalSugerido = 0;
       for (const t of item.tarefas) {
-        custoTotal += t.custo_por_m2;
+        custoTotalSugerido += t.custo_por_m2;
       }
-      item.preco_unitario = custoTotal;
+      // LINHA CRÍTICA – atualiza o subtotal
+      item.subtotal = novaQuantidade * custoTotalSugerido;
     }
     setItensOrcamento(novosItens);
   };
@@ -210,15 +223,7 @@ function AdminPedidosRejeitados() {
   };
 
   const calcularTotal = () => {
-    let total = 0;
-    for (const item of itensOrcamento) {
-      if (item.isOutro) {
-        total += item.subtotal || 0;
-      } else {
-        total += item.quantidade * item.preco_unitario;
-      }
-    }
-    return total;
+    return itensOrcamento.reduce((acc, item) => acc + (item.subtotal || 0), 0);
   };
 
   const calcularDuracaoTotal = () => {
@@ -242,7 +247,7 @@ function AdminPedidosRejeitados() {
           if (item.isOutro || item.servico_parametrizado_id === 999) {
             return {
               servico_parametrizado_id: 999,
-              quantidade: item.duracao, // duração em horas
+              quantidade: item.duracao,
               preco_unitario: item.subtotal / item.duracao,
             };
           }
@@ -257,7 +262,6 @@ function AdminPedidosRejeitados() {
       setToast({ message: "Orçamento enviado com sucesso!", type: "success" });
       setTimeout(() => setToast({ message: "", type: "" }), 3000);
       setModalOrcamento({ open: false, pedido: null });
-      // Recarregar lista
       const res = await api.get("/api/pedidos/admin/orcamentos-rejeitados");
       setPedidos(res.data);
     } catch (err) {
@@ -288,9 +292,7 @@ function AdminPedidosRejeitados() {
   };
 
   const buscarHistoricoOrcamentos = async (pedidoId) => {
-    // Se já temos o histórico deste pedido, não buscar novamente
     if (versoesOrcamento[pedidoId]) return;
-
     try {
       const response = await api.get(
         `/api/orcamentos/pedido/${pedidoId}/versoes`,
@@ -316,6 +318,7 @@ function AdminPedidosRejeitados() {
       <div className="absolute inset-0 bg-black/50"></div>
       <div className="relative z-10 min-h-screen flex items-center justify-center p-4 md:p-8">
         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl mx-auto overflow-hidden">
+          {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-center px-6 py-4 border-b border-gray-200">
             <div className="flex items-center gap-2">
               <img src={logo} alt="AgriGo" className="h-8 w-auto" />
@@ -325,6 +328,7 @@ function AdminPedidosRejeitados() {
               Orçamentos Rejeitados
             </h2>
           </div>
+
           <div className="px-6 pt-4">
             <button
               onClick={() => navigate("/administrador/pedidos")}
@@ -333,6 +337,7 @@ function AdminPedidosRejeitados() {
               ← Voltar
             </button>
           </div>
+
           <div className="p-6">
             {toast.message && (
               <div
@@ -384,6 +389,7 @@ function AdminPedidosRejeitados() {
                           {formatarData(pedido.data_criacao, true)}
                         </div>
                       </div>
+
                       {isExpanded && (
                         <div className="border-t border-gray-200 p-4 bg-gray-50">
                           <div className="space-y-4">
@@ -422,7 +428,7 @@ function AdminPedidosRejeitados() {
                               </div>
                             )}
 
-                            {/* Todas as versões do orçamento (da 1 à mais recente) */}
+                            {/* Histórico de versões */}
                             {versoesOrcamento[pedido.id]?.versoes &&
                               versoesOrcamento[pedido.id].versoes.length >
                                 0 && (
@@ -446,7 +452,6 @@ function AdminPedidosRejeitados() {
                                             const isServicoPersonalizado =
                                               item.servico_parametrizado_id ===
                                               999;
-
                                             return (
                                               <div
                                                 key={idx}
@@ -498,7 +503,6 @@ function AdminPedidosRejeitados() {
                                     ),
                                   )}
 
-                                  {/* Botão Criar novo orçamento (após todas as versões) */}
                                   <div className="pt-2">
                                     <button
                                       onClick={() =>
@@ -520,6 +524,7 @@ function AdminPedidosRejeitados() {
               </div>
             )}
           </div>
+
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
             Protótipo académico desenvolvido no âmbito do projeto final de curso
             de Licenciatura em Engenharia Informática para a Universidade
@@ -528,7 +533,7 @@ function AdminPedidosRejeitados() {
         </div>
       </div>
 
-      {/* Modal de criação de orçamento (mesmo do pendentes) */}
+      {/* Modal de criação de orçamento (igual ao dos pendentes) */}
       {modalOrcamento.open && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl max-w-4xl w-full p-6 max-h-[90vh] overflow-auto">
@@ -634,11 +639,7 @@ function AdminPedidosRejeitados() {
                           type="number"
                           step="0.01"
                           min="0"
-                          value={
-                            item.isOutro
-                              ? item.subtotal || 0
-                              : item.quantidade * item.preco_unitario
-                          }
+                          value={item.subtotal}
                           onChange={(e) =>
                             handleSubtotalChange(idx, e.target.value)
                           }
