@@ -31,10 +31,42 @@ function AdminRelatorios() {
     titulo: "",
     fotos: [],
   });
+  const [dadosArquivados, setDadosArquivados] = useState({
+    totalPedidos: 0,
+    totalArquivados: 0,
+    percentagemArquivados: 0,
+    motivos: [],
+  });
+  const [carregandoArquivados, setCarregandoArquivados] = useState(false);
 
   const showToast = (message, type = "error") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);
+  };
+
+  const buscarPedidosArquivados = async () => {
+    setCarregandoArquivados(true);
+    try {
+      const params = new URLSearchParams();
+      if (dataInicio) params.append("dataInicio", dataInicio);
+      if (dataFim) params.append("dataFim", dataFim);
+
+      const res = await api.get(
+        `/api/admin/relatorios/pedidos-arquivados?${params.toString()}`,
+      );
+      setDadosArquivados(res.data);
+    } catch (err) {
+      console.error(err);
+      showToast("Erro ao carregar pedidos arquivados", "error");
+      setDadosArquivados({
+        totalPedidos: 0,
+        totalArquivados: 0,
+        percentagemArquivados: 0,
+        motivos: [],
+      });
+    } finally {
+      setCarregandoArquivados(false);
+    }
   };
 
   const aplicarFiltros = () => {
@@ -43,6 +75,7 @@ function AdminRelatorios() {
     buscarRentabilidadeClientes();
     buscarEficienciaTarefas();
     buscarTopConsumiveis();
+    buscarPedidosArquivados();
   };
 
   const buscarRentabilidadeServicos = async () => {
@@ -215,6 +248,7 @@ function AdminRelatorios() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     aplicarFiltros();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -346,6 +380,16 @@ function AdminRelatorios() {
                   }`}
                 >
                   Top Consumíveis
+                </button>
+                <button
+                  onClick={() => setAbaAtiva("arquivados")}
+                  className={`px-4 py-2 text-sm font-medium rounded-t-lg transition ${
+                    abaAtiva === "arquivados"
+                      ? "bg-green-800 text-white"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
+                >
+                  Pedidos Arquivados
                 </button>
               </div>
 
@@ -979,6 +1023,72 @@ function AdminRelatorios() {
                           </tbody>
                         </table>
                       </div>
+                    )}
+                  </div>
+                )}
+                {abaAtiva === "arquivados" && (
+                  <div>
+                    {carregandoArquivados ? (
+                      <p className="text-center text-gray-500 py-8">
+                        A carregar dados...
+                      </p>
+                    ) : (
+                      <>
+                        {/* Card principal */}
+                        <div className="bg-stone-100 p-4 rounded-xl shadow text-center mb-6">
+                          <div className="text-2xl font-bold text-stone-800">
+                            {dadosArquivados.totalArquivados} de{" "}
+                            {dadosArquivados.totalPedidos}
+                          </div>
+                          <div className="text-sm text-stone-700">
+                            Pedidos arquivados (
+                            {dadosArquivados.percentagemArquivados.toFixed(1)}%)
+                          </div>
+                        </div>
+
+                        {/* Tabela de motivos */}
+                        <h4 className="font-semibold text-gray-800 mb-3">
+                          Motivos de arquivamento
+                        </h4>
+                        {dadosArquivados.motivos.length === 0 ? (
+                          <p className="text-gray-500 text-center py-4">
+                            Nenhum pedido arquivado no período.
+                          </p>
+                        ) : (
+                          <div className="overflow-x-auto rounded-lg border border-gray-200">
+                            <table className="min-w-full bg-white">
+                              <thead className="bg-gray-50">
+                                <tr>
+                                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                                    Motivo
+                                  </th>
+                                  <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                    Quantidade
+                                  </th>
+                                  <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">
+                                    Percentagem
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-200">
+                                {dadosArquivados.motivos.map((motivo, idx) => (
+                                  <tr key={idx} className="hover:bg-gray-50">
+                                    <td className="px-4 py-2 text-sm text-gray-800">
+                                      {motivo.observacao}
+                                    </td>
+                                    <td className="px-4 py-2 text-sm text-right">
+                                      {motivo.quantidade}
+                                    </td>
+                                    <td className="px-4 py-2 text-sm text-right font-medium">
+                                      {motivo.percentagem.toFixed(1)}%
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 )}

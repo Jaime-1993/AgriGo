@@ -382,7 +382,95 @@ router.get("/top-consumiveis", async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: "Erro ao gerar relatório de top consumíveis" });
+    res
+      .status(500)
+      .json({ erro: "Erro ao gerar relatório de top consumíveis" });
+  }
+});
+
+// GET /api/admin/relatorios/pedidos-arquivados
+router.get("/pedidos-arquivados", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "administrador") {
+    return res.status(403).json({ erro: "Apenas administradores" });
+  }
+
+  const { dataInicio, dataFim } = req.query;
+  const params = [];
+  let idx = 1;
+  let whereClause = "";
+
+  if (dataInicio) {
+    whereClause += ` AND p.data_criacao >= $${idx++}`;
+    params.push(dataInicio);
+  }
+  if (dataFim) {
+    // Ajusta a data fim para o final do dia (23:59:59)
+    whereClause += ` AND p.data_criacao <= ($${idx++}::date + interval '1 day' - interval '1 second')`;
+    params.push(dataFim);
+  }
+
+  try {
+    // Total de pedidos com orçamento no período
+    const totalPedidosQuery = `
+      SELECT COUNT(DISTINCT p.id) AS total
+      FROM pedido p
+      JOIN orcamento o ON p.id = o.pedido_id
+      WHERE 1=1 ${whereClause}
+    `;
+    const totalPedidosRes = await db.query(totalPedidosQuery, params);
+    const totalPedidos = parseInt(totalPedidosRes.rows[0].total, 10);
+
+    // Total de pedidos arquivados no período
+    const totalArquivadosQuery = `
+      SELECT COUNT(DISTINCT p.id) AS total
+      FROM pedido p
+      JOIN orcamento o ON p.id = o.pedido_id
+      JOIN versao_orcamento vo ON o.id = vo.orcamento_id
+      JOIN orcamento_estado oe ON vo.id = oe.versao_id
+      WHERE p.estado = 'concluído'
+        AND oe.estado = 'arquivado'
+        ${whereClause}
+    `;
+    const totalArquivadosRes = await db.query(totalArquivadosQuery, params);
+    const totalArquivados = parseInt(totalArquivadosRes.rows[0].total, 10);
+
+    // Motivos (observações) e contagens
+    const motivosQuery = `
+      SELECT oe.observacao, COUNT(DISTINCT p.id) AS quantidade
+      FROM pedido p
+      JOIN orcamento o ON p.id = o.pedido_id
+      JOIN versao_orcamento vo ON o.id = vo.orcamento_id
+      JOIN orcamento_estado oe ON vo.id = oe.versao_id
+      WHERE p.estado = 'concluído'
+        AND oe.estado = 'arquivado'
+        ${whereClause}
+      GROUP BY oe.observacao
+    `;
+    const motivosRes = await db.query(motivosQuery, params);
+
+    const percentagemArquivados =
+      totalPedidos === 0 ? 0 : (totalArquivados / totalPedidos) * 100;
+
+    const motivos = motivosRes.rows.map((row) => ({
+      observacao: row.observacao,
+      quantidade: parseInt(row.quantidade, 10),
+      percentagem:
+        totalArquivados === 0
+          ? 0
+          : (parseInt(row.quantidade, 10) / totalArquivados) * 100,
+    }));
+
+    res.json({
+      totalPedidos,
+      totalArquivados,
+      percentagemArquivados: parseFloat(percentagemArquivados.toFixed(2)),
+      motivos,
+    });
+  } catch (err) {
+    console.error(err);
+    res
+      .status(500)
+      .json({ erro: "Erro ao gerar relatório de pedidos arquivados" });
   }
 });
 
