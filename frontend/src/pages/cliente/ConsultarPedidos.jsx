@@ -177,7 +177,35 @@ function ConsultarPedidos() {
 
   const formatarData = (dataISO, incluirHora = false) => {
     if (!dataISO) return "";
-    const d = new Date(dataISO);
+
+    // Converter "2026-05-10 09:18:00" para "2026-05-10T09:18:00"
+    let dataFormatada = dataISO;
+    if (
+      typeof dataISO === "string" &&
+      dataISO.includes(" ") &&
+      !dataISO.includes("T")
+    ) {
+      dataFormatada = dataISO.replace(" ", "T");
+    }
+
+    const d = new Date(dataFormatada);
+
+    if (isNaN(d.getTime())) {
+      // Se ainda assim for invalido, tenta fazer parse manual
+      if (typeof dataISO === "string") {
+        const partes = dataISO.split(" ");
+        const dataPartes = partes[0].split("-");
+        if (partes[1]) {
+          const horaPartes = partes[1].split(":");
+          d.setFullYear(parseInt(dataPartes[0]));
+          d.setMonth(parseInt(dataPartes[1]) - 1);
+          d.setDate(parseInt(dataPartes[2]));
+          d.setHours(parseInt(horaPartes[0]));
+          d.setMinutes(parseInt(horaPartes[1]));
+        }
+      }
+    }
+
     if (incluirHora) {
       return d.toLocaleString("pt-PT", {
         day: "2-digit",
@@ -198,6 +226,7 @@ function ConsultarPedidos() {
         descricao: "Pedido criado",
       },
     ];
+
     if (orcamento && orcamento.estado === "enviado") {
       const dataEnv = orcamento.data_hora || orcamento.data_criacao;
       eventos.push({
@@ -206,6 +235,7 @@ function ConsultarPedidos() {
         descricao: "Orçamento enviado",
       });
     }
+
     if (orcamento && orcamento.estado === "aprovado") {
       const dataAprov = orcamento.data_hora || orcamento.data_criacao;
       eventos.push({
@@ -214,15 +244,52 @@ function ConsultarPedidos() {
         descricao: "Orçamento aprovado",
       });
     }
+
     if (servico && servico.data_inicio_real) {
+      // Tentar obter a primeira hora a partir de diferentes estruturas
+      let primeiraHora = null;
+      if (tarefas && tarefas.length > 0) {
+        for (const tarefa of tarefas) {
+          // Caso 1: hora_inicio diretamente na tarefa
+          if (tarefa.hora_inicio) {
+            const hora = tarefa.hora_inicio;
+            if (!primeiraHora || hora < primeiraHora) {
+              primeiraHora = hora;
+            }
+          }
+          // Caso 2: hora dentro de registo_tarefa
+          if (tarefa.registo_tarefa && tarefa.registo_tarefa.hora_inicio) {
+            const hora = tarefa.registo_tarefa.hora_inicio;
+            if (!primeiraHora || hora < primeiraHora) {
+              primeiraHora = hora;
+            }
+          }
+          // Caso 3: hora dentro das fotos
+          if (tarefa.fotos && tarefa.fotos.length > 0) {
+            for (const foto of tarefa.fotos) {
+              if (foto.tipo === "antes" && foto.hora) {
+                const hora = foto.hora;
+                if (!primeiraHora || hora < primeiraHora) {
+                  primeiraHora = hora;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const dataInicioComHora = primeiraHora
+        ? servico.data_inicio_real + " " + primeiraHora
+        : servico.data_inicio_real;
+
       eventos.push({
         estado: "Em execução",
-        data: servico.data_inicio_real,
+        data: dataInicioComHora,
         descricao: "Trabalho iniciado",
       });
+
       if (tarefas && tarefas.length > 0) {
         tarefas.forEach((tarefa) => {
-          // Só mostrar tarefa se tiver pelo menos uma foto
           if (tarefa.fotos && tarefa.fotos.length > 0) {
             eventos.push({
               estado: "Tarefa",
@@ -235,13 +302,46 @@ function ConsultarPedidos() {
         });
       }
     }
+
     if (servico && servico.estado === "concluído") {
+      let ultimaHora = null;
+      if (tarefas && tarefas.length > 0) {
+        for (const tarefa of tarefas) {
+          if (tarefa.hora_fim) {
+            const hora = tarefa.hora_fim;
+            if (!ultimaHora || hora > ultimaHora) {
+              ultimaHora = hora;
+            }
+          }
+          if (tarefa.registo_tarefa && tarefa.registo_tarefa.hora_fim) {
+            const hora = tarefa.registo_tarefa.hora_fim;
+            if (!ultimaHora || hora > ultimaHora) {
+              ultimaHora = hora;
+            }
+          }
+          if (tarefa.fotos && tarefa.fotos.length > 0) {
+            for (const foto of tarefa.fotos) {
+              if (foto.tipo === "depois" && foto.hora) {
+                const hora = foto.hora;
+                if (!ultimaHora || hora > ultimaHora) {
+                  ultimaHora = hora;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const dataFim = servico.data_fim_real || servico.data_fim_prevista;
+      const dataFimComHora = ultimaHora ? dataFim + " " + ultimaHora : dataFim;
+
       eventos.push({
         estado: "Concluído",
-        data: servico.data_fim_real || servico.data_fim_prevista,
+        data: dataFimComHora,
         descricao: "Serviço concluído",
       });
     }
+
     return eventos;
   };
 
