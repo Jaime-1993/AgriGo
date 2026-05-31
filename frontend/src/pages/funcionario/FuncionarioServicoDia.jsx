@@ -530,7 +530,6 @@ function FuncionarioServicoDia() {
   const confirmarAnomalia = async () => {
     const { justificacao } = anomaliaForm;
 
-    // Validacao: justificacao obrigatoria
     if (!justificacao.trim()) {
       setToastAnomalia({
         open: true,
@@ -540,10 +539,7 @@ function FuncionarioServicoDia() {
       return;
     }
 
-    // Obter o servico_id a partir da tarefa
-
     const servicoId = servico?.id;
-
     if (!servicoId) {
       console.error("Servico ID nao encontrado");
       setToastAnomalia({
@@ -555,16 +551,20 @@ function FuncionarioServicoDia() {
     }
 
     try {
-      // console.log("Anomalia registada:", response.data);
+      const response = await api.post("/api/anomalias", {
+        servico_id: servicoId,
+        justificacao: justificacao.trim(),
+        foto_base64: anomaliaForm.fotoBase64 || null,
+      });
 
-      // Mostrar toast de sucesso
+      console.log("Anomalia registada:", response.data);
+
       setToastAnomalia({
         open: true,
         message: "Anomalia reportada com sucesso.",
         type: "success",
       });
 
-      // Fechar modal, limpar formulario e remover toast apos 2 segundos
       setTimeout(() => {
         setAnomaliaForm({
           justificacao: "",
@@ -575,6 +575,8 @@ function FuncionarioServicoDia() {
         setModalAnomalia({ open: false, tarefaId: null, tarefaNome: "" });
         setToastAnomalia({ open: false, message: "", type: "" });
       }, 2000);
+
+      // Opcional: recarregar a lista de anomalias ou atualizar o estado local
     } catch (err) {
       console.error("Erro ao reportar anomalia:", err);
       setToastAnomalia({
