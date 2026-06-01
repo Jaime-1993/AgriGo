@@ -17,76 +17,76 @@ router.use((req, res, next) => {
   next();
 });
 
-// 3.2.11.1. GET /api/admin/relatorios/rentabilidade-servicos
+// 3.2.11.1. GET /api/admin/relatorios/rentabilidade-servicos (v2.0)
 router.get("/rentabilidade-servicos", async (req, res) => {
   const { dataInicio, dataFim } = req.query;
   try {
     let sql = `
-        SELECT
-          s.id AS servico_id,
-          s.pedido_id,
-          c.nome AS cliente_nome,
-          s.data_inicio_real,
-          s.data_fim_real,
-          -- Valor faturado (última versão aprovada do orçamento)
-          (
-            SELECT COALESCE(SUM(os.quantidade * os.preco_unitario), 0)
-            FROM orcamento_servico os
-            WHERE os.versao_id = (
-              SELECT vo.id
-              FROM versao_orcamento vo
-              JOIN orcamento o ON vo.orcamento_id = o.id
-              JOIN orcamento_estado oe ON vo.id = oe.versao_id
-              WHERE o.pedido_id = s.pedido_id AND oe.estado = 'aprovado'
-              ORDER BY oe.data_hora DESC
-              LIMIT 1
-            )
-          ) AS valor_faturado,
-          -- Custo mão de obra (horas efetivas * custo_hora)
-          COALESCE(
-            (
-              SELECT SUM(EXTRACT(EPOCH FROM (rt.hora_fim - rt.hora_inicio)) / 3600 * f.custo_hora)
-              FROM registo_tarefa rt
-              JOIN registo_diario rd ON rt.registo_diario_id = rd.id
-              JOIN funcionario f ON rd.funcionario_id = f.id
-              JOIN tarefa_servico ts ON rt.tarefa_servico_id = ts.id
-              WHERE ts.servico_id = s.id
-            ), 0
-          ) AS custo_mao_obra,
-          -- Custo equipamentos
-          COALESCE(
-            (
-              SELECT SUM(se.horas_utilizadas * e.custo_hora)
-              FROM servico_equipamento se
-              JOIN equipamento e ON se.equipamento_id = e.id
-              WHERE se.servico_id = s.id
-            ), 0
-          ) AS custo_equipamentos,
-          -- Custo consumíveis
-          COALESCE(
-            (
-              SELECT SUM(sc.quantidade_usada * sc.custo_unitario)
-              FROM servico_consumivel sc
-              WHERE sc.servico_id = s.id
-            ), 0
-          ) AS custo_consumiveis
-        FROM servico s
-        JOIN pedido p ON s.pedido_id = p.id
-        JOIN cliente c ON p.cliente_id = c.id
-        WHERE s.estado = 'concluído'
-      `;
+      SELECT
+        s.id AS servico_id,
+        s.pedido_id,
+        c.nome AS cliente_nome,
+        MIN(ts.data_hora_inicio) AS data_inicio_real,
+        MAX(ts.data_hora_fim) AS data_fim_real,
+        -- Valor faturado (última versão aprovada do orçamento)
+        COALESCE(
+          (SELECT SUM(os.quantidade * os.preco_unitario)
+           FROM orcamento_servico os
+           WHERE os.versao_id = (
+             SELECT vo.id
+             FROM versao_orcamento vo
+             JOIN orcamento o ON vo.orcamento_id = o.id
+             JOIN orcamento_estado oe ON vo.id = oe.versao_id
+             WHERE o.pedido_id = s.pedido_id AND oe.estado = 'aprovado'
+             ORDER BY oe.data_hora DESC
+             LIMIT 1
+           )), 0
+        ) AS valor_faturado,
+        -- Custo mão de obra (soma do custo de cada tarefa)
+        COALESCE(
+          (SELECT SUM(EXTRACT(EPOCH FROM (ts2.data_hora_fim - ts2.data_hora_inicio)) / 3600 * f.custo_hora)
+           FROM tarefa_servico ts2
+           JOIN funcionario f ON ts2.funcionario_id = f.id
+           WHERE ts2.servico_id = s.id
+             AND ts2.data_hora_inicio IS NOT NULL
+             AND ts2.data_hora_fim IS NOT NULL), 0
+        ) AS custo_mao_obra,
+        -- Custo equipamentos (horas da tarefa * custo_hora do equipamento)
+        COALESCE(
+          (SELECT SUM(EXTRACT(EPOCH FROM (ts2.data_hora_fim - ts2.data_hora_inicio)) / 3600 * e.custo_hora)
+           FROM tarefa_servico ts2
+           LEFT JOIN equipamento e ON ts2.equipamento_id = e.id
+           WHERE ts2.servico_id = s.id
+             AND ts2.data_hora_inicio IS NOT NULL
+             AND ts2.data_hora_fim IS NOT NULL
+             AND ts2.equipamento_id IS NOT NULL), 0
+        ) AS custo_equipamentos,
+        -- Custo consumíveis
+        COALESCE(
+          (SELECT SUM(tc.quantidade_usada * tc.custo_unitario)
+           FROM tarefa_consumivel tc
+           JOIN tarefa_servico ts2 ON tc.tarefa_servico_id = ts2.id
+           WHERE ts2.servico_id = s.id), 0
+        ) AS custo_consumiveis
+      FROM servico s
+      JOIN pedido p ON s.pedido_id = p.id
+      JOIN cliente c ON p.cliente_id = c.id
+      LEFT JOIN tarefa_servico ts ON ts.servico_id = s.id
+      WHERE s.estado = 'concluído'
+      GROUP BY s.id, s.pedido_id, c.nome
+    `;
 
     const params = [];
     let idx = 1;
     if (dataInicio) {
-      sql += ` AND s.data_fim_real >= $${idx++}`;
+      sql += ` HAVING MAX(ts.data_hora_fim) >= $${idx++}`;
       params.push(dataInicio);
     }
     if (dataFim) {
-      sql += ` AND s.data_fim_real <= $${idx++}`;
+      sql += ` AND MAX(ts.data_hora_fim) <= $${idx++}`;
       params.push(dataFim);
     }
-    sql += ` ORDER BY s.data_fim_real DESC`;
+    sql += ` ORDER BY data_fim_real DESC`;
 
     const result = await db.query(sql, params);
     const servicos = result.rows.map((row) => ({
@@ -118,7 +118,7 @@ router.get("/rentabilidade-servicos", async (req, res) => {
   }
 });
 
-// 3.2.11.2. GET /api/admin/relatorios/rentabilidade-clientes
+// 3.2.11.2. GET /api/admin/relatorios/rentabilidade-clientes (v2.0)
 router.get("/rentabilidade-clientes", async (req, res) => {
   const { dataInicio, dataFim } = req.query;
   try {
@@ -126,53 +126,50 @@ router.get("/rentabilidade-clientes", async (req, res) => {
       SELECT
         c.id AS cliente_id,
         c.nome AS cliente_nome,
-        COUNT(s.id) AS total_servicos,
-        -- Valor faturado total (última versão aprovada de cada serviço)
-        COALESCE(
-          (
-            SELECT SUM(sub.valor)
-            FROM (
-              SELECT COALESCE(SUM(os.quantidade * os.preco_unitario), 0) AS valor
-              FROM orcamento_servico os
-              WHERE os.versao_id = (
-                SELECT vo.id
-                FROM versao_orcamento vo
-                JOIN orcamento o ON vo.orcamento_id = o.id
-                JOIN orcamento_estado oe ON vo.id = oe.versao_id
-                WHERE o.pedido_id = s.pedido_id AND oe.estado = 'aprovado'
-                ORDER BY oe.data_hora DESC
-                LIMIT 1
-              )
-            ) sub
-          ), 0
+        COUNT(DISTINCT s.id) AS total_servicos,
+        SUM(
+          COALESCE(
+            (SELECT SUM(os.quantidade * os.preco_unitario)
+             FROM orcamento_servico os
+             WHERE os.versao_id = (
+               SELECT vo.id
+               FROM versao_orcamento vo
+               JOIN orcamento o ON vo.orcamento_id = o.id
+               JOIN orcamento_estado oe ON vo.id = oe.versao_id
+               WHERE o.pedido_id = s.pedido_id AND oe.estado = 'aprovado'
+               ORDER BY oe.data_hora DESC
+               LIMIT 1
+             )), 0
+          )
         ) AS valor_faturado,
-        -- Custo mão de obra total
-        COALESCE(
-          (
-            SELECT SUM(EXTRACT(EPOCH FROM (rt.hora_fim - rt.hora_inicio)) / 3600 * f.custo_hora)
-            FROM registo_tarefa rt
-            JOIN registo_diario rd ON rt.registo_diario_id = rd.id
-            JOIN funcionario f ON rd.funcionario_id = f.id
-            JOIN tarefa_servico ts ON rt.tarefa_servico_id = ts.id
-            WHERE ts.servico_id = s.id
-          ), 0
+        SUM(
+          COALESCE(
+            (SELECT SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) / 3600 * f.custo_hora)
+             FROM tarefa_servico ts
+             JOIN funcionario f ON ts.funcionario_id = f.id
+             WHERE ts.servico_id = s.id
+               AND ts.data_hora_inicio IS NOT NULL
+               AND ts.data_hora_fim IS NOT NULL), 0
+          )
         ) AS custo_mao_obra,
-        -- Custo equipamentos total
-        COALESCE(
-          (
-            SELECT SUM(se.horas_utilizadas * e.custo_hora)
-            FROM servico_equipamento se
-            JOIN equipamento e ON se.equipamento_id = e.id
-            WHERE se.servico_id = s.id
-          ), 0
+        SUM(
+          COALESCE(
+            (SELECT SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) / 3600 * e.custo_hora)
+             FROM tarefa_servico ts
+             LEFT JOIN equipamento e ON ts.equipamento_id = e.id
+             WHERE ts.servico_id = s.id
+               AND ts.data_hora_inicio IS NOT NULL
+               AND ts.data_hora_fim IS NOT NULL
+               AND ts.equipamento_id IS NOT NULL), 0
+          )
         ) AS custo_equipamentos,
-        -- Custo consumíveis total
-        COALESCE(
-          (
-            SELECT SUM(sc.quantidade_usada * sc.custo_unitario)
-            FROM servico_consumivel sc
-            WHERE sc.servico_id = s.id
-          ), 0
+        SUM(
+          COALESCE(
+            (SELECT SUM(tc.quantidade_usada * tc.custo_unitario)
+             FROM tarefa_consumivel tc
+             JOIN tarefa_servico ts ON tc.tarefa_servico_id = ts.id
+             WHERE ts.servico_id = s.id), 0
+          )
         ) AS custo_consumiveis
       FROM servico s
       JOIN pedido p ON s.pedido_id = p.id
@@ -183,53 +180,41 @@ router.get("/rentabilidade-clientes", async (req, res) => {
     const params = [];
     let idx = 1;
     if (dataInicio) {
-      sql += ` AND s.data_fim_real >= $${idx++}`;
+      sql += ` AND EXISTS (
+        SELECT 1 FROM tarefa_servico ts WHERE ts.servico_id = s.id AND ts.data_hora_fim >= $${idx}
+      )`;
       params.push(dataInicio);
+      idx++;
     }
     if (dataFim) {
-      sql += ` AND s.data_fim_real <= $${idx++}`;
+      sql += ` AND EXISTS (
+        SELECT 1 FROM tarefa_servico ts WHERE ts.servico_id = s.id AND ts.data_hora_fim <= $${idx}
+      )`;
       params.push(dataFim);
+      idx++;
     }
-    sql += ` GROUP BY c.id, c.nome, s.pedido_id, s.id
-             ORDER BY cliente_nome`;
+    sql += ` GROUP BY c.id, c.nome
+             ORDER BY c.nome`;
 
     const result = await db.query(sql, params);
-
-    // Agrupar por cliente (porque a query atual duplica linhas por serviço)
-    const clientesMap = new Map();
-    for (const row of result.rows) {
-      if (!clientesMap.has(row.cliente_id)) {
-        clientesMap.set(row.cliente_id, {
-          cliente_id: row.cliente_id,
-          cliente_nome: row.cliente_nome,
-          total_servicos: 0,
-          valor_faturado: 0,
-          custo_mao_obra: 0,
-          custo_equipamentos: 0,
-          custo_consumiveis: 0,
-        });
-      }
-      const cliente = clientesMap.get(row.cliente_id);
-      cliente.total_servicos++;
-      cliente.valor_faturado += parseFloat(row.valor_faturado);
-      cliente.custo_mao_obra += parseFloat(row.custo_mao_obra);
-      cliente.custo_equipamentos += parseFloat(row.custo_equipamentos);
-      cliente.custo_consumiveis += parseFloat(row.custo_consumiveis);
-    }
-
-    const resultado = Array.from(clientesMap.values()).map((cliente) => ({
-      ...cliente,
+    const resultado = result.rows.map((row) => ({
+      cliente_id: row.cliente_id,
+      cliente_nome: row.cliente_nome,
+      total_servicos: parseInt(row.total_servicos),
+      valor_faturado: parseFloat(row.valor_faturado),
+      custo_mao_obra: parseFloat(row.custo_mao_obra),
+      custo_equipamentos: parseFloat(row.custo_equipamentos),
+      custo_consumiveis: parseFloat(row.custo_consumiveis),
       custo_total:
-        cliente.custo_mao_obra +
-        cliente.custo_equipamentos +
-        cliente.custo_consumiveis,
+        parseFloat(row.custo_mao_obra) +
+        parseFloat(row.custo_equipamentos) +
+        parseFloat(row.custo_consumiveis),
       rentabilidade:
-        cliente.valor_faturado -
-        (cliente.custo_mao_obra +
-          cliente.custo_equipamentos +
-          cliente.custo_consumiveis),
+        parseFloat(row.valor_faturado) -
+        (parseFloat(row.custo_mao_obra) +
+          parseFloat(row.custo_equipamentos) +
+          parseFloat(row.custo_consumiveis)),
     }));
-
     res.json(resultado);
   } catch (err) {
     console.error(err);
@@ -239,27 +224,26 @@ router.get("/rentabilidade-clientes", async (req, res) => {
   }
 });
 
-// 3.2.11.3. GET /api/admin/relatorios/eficiencia-horas/tarefas
+// 3.2.11.3. GET /api/admin/relatorios/eficiencia-horas/tarefas (v2.0)
 router.get("/eficiencia-horas/tarefas", async (req, res) => {
   const { dataInicio, dataFim, servicoId } = req.query;
   try {
     let sql = `
       SELECT
         s.id AS servico_id,
-        s.data_inicio_prevista,
-        s.data_fim_prevista,
-        s.data_inicio_real,
-        s.data_fim_real,
+        (SELECT MIN(ts2.data_hora_inicio) FROM tarefa_servico ts2 WHERE ts2.servico_id = s.id) AS data_inicio_real,
+        (SELECT MAX(ts2.data_hora_fim) FROM tarefa_servico ts2 WHERE ts2.servico_id = s.id) AS data_fim_real,
         c.nome AS cliente_nome,
         ts.id AS tarefa_servico_id,
         tp.nome AS tarefa_nome,
         tp.descricao AS tarefa_descricao,
         ts.horas_previstas,
-        ts.horas_efectivas,
-        COALESCE(ts.horas_efectivas - ts.horas_previstas, 0) AS desvio,
+        -- Horas efectivas calculadas a partir dos timestamps
+        EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) / 3600 AS horas_efectivas,
+        COALESCE(EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) / 3600 - ts.horas_previstas, 0) AS desvio,
         CASE 
-          WHEN ts.horas_efectivas IS NULL OR ts.horas_efectivas = 0 THEN NULL
-          ELSE ROUND((ts.horas_previstas / ts.horas_efectivas) * 100, 2)
+          WHEN EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) = 0 THEN NULL
+          ELSE ROUND((ts.horas_previstas / (EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) / 3600)) * 100, 2)
         END AS eficiencia_percentual
       FROM tarefa_servico ts
       JOIN servico s ON ts.servico_id = s.id
@@ -267,23 +251,25 @@ router.get("/eficiencia-horas/tarefas", async (req, res) => {
       JOIN cliente c ON p.cliente_id = c.id
       JOIN tarefa_parametrizada tp ON ts.tarefa_parametrizada_id = tp.id
       WHERE s.estado = 'concluído'
+        AND ts.data_hora_inicio IS NOT NULL
+        AND ts.data_hora_fim IS NOT NULL
     `;
 
     const params = [];
     let idx = 1;
     if (dataInicio) {
-      sql += ` AND s.data_fim_real >= $${idx++}`;
+      sql += ` AND ts.data_hora_fim::DATE >= $${idx++}`;
       params.push(dataInicio);
     }
     if (dataFim) {
-      sql += ` AND s.data_fim_real <= $${idx++}`;
+      sql += ` AND ts.data_hora_fim::DATE <= $${idx++}`;
       params.push(dataFim);
     }
     if (servicoId) {
       sql += ` AND s.id = $${idx++}`;
       params.push(servicoId);
     }
-    sql += ` ORDER BY s.data_fim_real DESC, ts.id`;
+    sql += ` ORDER BY ts.data_hora_fim DESC, ts.id`;
 
     const result = await db.query(sql, params);
     res.json(result.rows);
@@ -295,7 +281,7 @@ router.get("/eficiencia-horas/tarefas", async (req, res) => {
   }
 });
 
-// 3.2.11.4. GET /api/admin/relatorios/eficiencia-horas/servicos
+// 3.2.11.4. GET /api/admin/relatorios/eficiencia-horas/servicos (v2.0)
 router.get("/eficiencia-horas/servicos", async (req, res) => {
   const { dataInicio, dataFim, servicoId } = req.query;
   try {
@@ -304,39 +290,41 @@ router.get("/eficiencia-horas/servicos", async (req, res) => {
         s.id AS servico_id,
         s.data_inicio_prevista,
         s.data_fim_prevista,
-        s.data_inicio_real,
-        s.data_fim_real,
+        MIN(ts.data_hora_inicio) AS data_inicio_real,
+        MAX(ts.data_hora_fim) AS data_fim_real,
         c.nome AS cliente_nome,
         SUM(ts.horas_previstas) AS total_horas_previstas,
-        SUM(ts.horas_efectivas) AS total_horas_efectivas,
-        SUM(COALESCE(ts.horas_efectivas - ts.horas_previstas, 0)) AS desvio_total,
+        SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) / 3600) AS total_horas_efectivas,
+        SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) / 3600 - ts.horas_previstas) AS desvio_total,
         CASE 
-          WHEN SUM(ts.horas_efectivas) IS NULL OR SUM(ts.horas_efectivas) = 0 THEN NULL
-          ELSE ROUND((SUM(ts.horas_previstas) / SUM(ts.horas_efectivas)) * 100, 2)
+          WHEN SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) / 3600) = 0 THEN NULL
+          ELSE ROUND((SUM(ts.horas_previstas) / SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim - ts.data_hora_inicio)) / 3600)) * 100, 2)
         END AS eficiencia_media_percentual
       FROM tarefa_servico ts
       JOIN servico s ON ts.servico_id = s.id
       JOIN pedido p ON s.pedido_id = p.id
       JOIN cliente c ON p.cliente_id = c.id
       WHERE s.estado = 'concluído'
+        AND ts.data_hora_inicio IS NOT NULL
+        AND ts.data_hora_fim IS NOT NULL
     `;
 
     const params = [];
     let idx = 1;
     if (dataInicio) {
-      sql += ` AND s.data_fim_real >= $${idx++}`;
+      sql += ` AND ts.data_hora_fim::DATE >= $${idx++}`;
       params.push(dataInicio);
     }
     if (dataFim) {
-      sql += ` AND s.data_fim_real <= $${idx++}`;
+      sql += ` AND ts.data_hora_fim::DATE <= $${idx++}`;
       params.push(dataFim);
     }
     if (servicoId) {
       sql += ` AND s.id = $${idx++}`;
       params.push(servicoId);
     }
-    sql += ` GROUP BY s.id, s.data_inicio_prevista, s.data_fim_prevista, s.data_inicio_real, s.data_fim_real, c.nome
-             ORDER BY s.data_fim_real DESC`;
+    sql += ` GROUP BY s.id, s.data_inicio_prevista, s.data_fim_prevista, c.nome
+             ORDER BY data_fim_real DESC`;
 
     const result = await db.query(sql, params);
     res.json(result.rows);
@@ -348,7 +336,7 @@ router.get("/eficiencia-horas/servicos", async (req, res) => {
   }
 });
 
-// 3.2.11.5. GET /api/admin/relatorios/top-consumiveis
+// 3.2.11.5. GET /api/admin/relatorios/top-consumiveis (v2.0)
 router.get("/top-consumiveis", async (req, res) => {
   const { dataInicio, dataFim } = req.query;
   try {
@@ -357,22 +345,23 @@ router.get("/top-consumiveis", async (req, res) => {
         c.id AS consumivel_id,
         c.nome,
         c.unidade,
-        COALESCE(SUM(sc.quantidade_usada), 0) AS quantidade_total,
-        COALESCE(SUM(sc.quantidade_usada * sc.custo_unitario), 0) AS custo_total
-      FROM servico_consumivel sc
-      JOIN consumivel c ON sc.consumivel_id = c.id
-      JOIN servico s ON sc.servico_id = s.id
+        COALESCE(SUM(tc.quantidade_usada), 0) AS quantidade_total,
+        COALESCE(SUM(tc.quantidade_usada * tc.custo_unitario), 0) AS custo_total
+      FROM tarefa_consumivel tc
+      JOIN consumivel c ON tc.consumivel_id = c.id
+      JOIN tarefa_servico ts ON tc.tarefa_servico_id = ts.id
+      JOIN servico s ON ts.servico_id = s.id
       WHERE s.estado = 'concluído'
     `;
 
     const params = [];
     let idx = 1;
     if (dataInicio) {
-      sql += ` AND sc.data_hora >= $${idx++}`;
+      sql += ` AND tc.data_hora >= $${idx++}`;
       params.push(dataInicio);
     }
     if (dataFim) {
-      sql += ` AND sc.data_hora <= $${idx++}`;
+      sql += ` AND tc.data_hora <= $${idx++}`;
       params.push(dataFim);
     }
     sql += ` GROUP BY c.id, c.nome, c.unidade
