@@ -438,50 +438,14 @@ router.delete("/funcionarios/:id", async (req, res) => {
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar dependências
-    const checkServicoFunc = await db.query(
-      "SELECT 1 FROM servico_funcionario WHERE funcionario_id = $1 LIMIT 1",
+    // Verificar se o funcionário está alocado a alguma tarefa (planeada ou executada)
+    const checkTarefa = await db.query(
+      "SELECT 1 FROM tarefa_servico WHERE funcionario_id = $1 LIMIT 1",
       [id],
     );
-    if (checkServicoFunc.rows.length > 0) {
+    if (checkTarefa.rows.length > 0) {
       return res.status(400).json({
-        erro: "Funcionário está associado a serviços (histórico) e não pode ser eliminado",
-      });
-    }
-    const checkRegistoDiario = await db.query(
-      "SELECT 1 FROM registo_diario WHERE funcionario_id = $1 LIMIT 1",
-      [id],
-    );
-    if (checkRegistoDiario.rows.length > 0) {
-      return res.status(400).json({
-        erro: "Funcionário possui registos diários e não pode ser eliminado",
-      });
-    }
-    const checkAnomalia = await db.query(
-      "SELECT 1 FROM anomalia WHERE funcionario_id = $1 LIMIT 1",
-      [id],
-    );
-    if (checkAnomalia.rows.length > 0) {
-      return res.status(400).json({
-        erro: "Funcionário reportou anomalias e não pode ser eliminado",
-      });
-    }
-    const checkEquipamento = await db.query(
-      "SELECT 1 FROM servico_equipamento WHERE funcionario_id = $1 LIMIT 1",
-      [id],
-    );
-    if (checkEquipamento.rows.length > 0) {
-      return res.status(400).json({
-        erro: "Funcionário utilizou equipamentos em serviços e não pode ser eliminado",
-      });
-    }
-    const checkConsumivel = await db.query(
-      "SELECT 1 FROM servico_consumivel WHERE funcionario_id = $1 LIMIT 1",
-      [id],
-    );
-    if (checkConsumivel.rows.length > 0) {
-      return res.status(400).json({
-        erro: "Funcionário registou consumo de consumíveis e não pode ser eliminado",
+        erro: "Funcionário está associado a tarefas e não pode ser eliminado",
       });
     }
 
@@ -576,14 +540,14 @@ router.delete("/equipamentos/:id", async (req, res) => {
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar se existe em servico_equipamento
+    // Verificar se o equipamento está associado a alguma tarefa
     const check = await db.query(
-      "SELECT 1 FROM servico_equipamento WHERE equipamento_id = $1 LIMIT 1",
+      "SELECT 1 FROM tarefa_servico WHERE equipamento_id = $1 LIMIT 1",
       [id],
     );
     if (check.rows.length > 0) {
       return res.status(400).json({
-        erro: "Equipamento está associado a serviços e não pode ser eliminado",
+        erro: "Equipamento está associado a tarefas e não pode ser eliminado",
       });
     }
 
@@ -695,14 +659,14 @@ router.delete("/consumiveis/:id", async (req, res) => {
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar se existe em servico_consumivel (consumo em serviços)
-    const checkServico = await db.query(
-      "SELECT 1 FROM servico_consumivel WHERE consumivel_id = $1 LIMIT 1",
+    // Verificar se existe em tarefa_consumivel (consumo em tarefas)
+    const checkTarefa = await db.query(
+      "SELECT 1 FROM tarefa_consumivel WHERE consumivel_id = $1 LIMIT 1",
       [id],
     );
-    if (checkServico.rows.length > 0) {
+    if (checkTarefa.rows.length > 0) {
       return res.status(400).json({
-        erro: "Consumível já foi utilizado em serviços e não pode ser eliminado",
+        erro: "Consumível já foi utilizado em tarefas e não pode ser eliminado",
       });
     }
     // Verificar se existe em movimento_stock
