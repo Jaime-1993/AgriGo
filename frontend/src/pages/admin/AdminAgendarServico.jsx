@@ -190,9 +190,24 @@ function AdminAgendarServico() {
     let temErroFrontend = false;
     const novosErrosFrontend = {};
 
-    for (const tarefa of tarefasData) {
+    // Função auxiliar para verificar sobreposição de horários (formato "HH:MM")
+    const sobrepoe = (inicio1, fim1, inicio2, fim2) => {
+      const toMinutes = (time) => {
+        const [h, m] = time.split(":").map(Number);
+        return h * 60 + m;
+      };
+      const i1 = toMinutes(inicio1);
+      const f1 = toMinutes(fim1);
+      const i2 = toMinutes(inicio2);
+      const f2 = toMinutes(fim2);
+      return i1 < f2 && i2 < f1;
+    };
+
+    for (let i = 0; i < tarefasData.length; i++) {
+      const tarefa = tarefasData[i];
       const erros = [];
 
+      // Validações básicas
       if (!tarefa.data) {
         erros.push("Data é obrigatória");
       } else {
@@ -216,30 +231,70 @@ function AdminAgendarServico() {
         erros.push("Funcionário é obrigatório");
       }
 
-      // Validar conflito de funcionário (mesmo dia, mesmo pedido)
-      const tarefasMesmoDiaMesmoFuncionario = tarefasData.filter(
-        (t) =>
-          t.data === tarefa.data &&
-          t.funcionario_id === tarefa.funcionario_id &&
-          tarefa.funcionario_id,
-      );
-      if (tarefasMesmoDiaMesmoFuncionario.length > 1) {
-        erros.push(
-          `Funcionário já está alocado noutra tarefa neste dia (${tarefa.data})`,
-        );
+      // Validar sobreposição de horário para o mesmo funcionário
+      if (
+        tarefa.data &&
+        tarefa.horaInicio &&
+        tarefa.horaFim &&
+        tarefa.funcionario_id
+      ) {
+        for (let j = 0; j < tarefasData.length; j++) {
+          if (i === j) continue;
+          const outra = tarefasData[j];
+          if (
+            outra.data === tarefa.data &&
+            outra.funcionario_id === tarefa.funcionario_id &&
+            outra.horaInicio &&
+            outra.horaFim
+          ) {
+            if (
+              sobrepoe(
+                tarefa.horaInicio,
+                tarefa.horaFim,
+                outra.horaInicio,
+                outra.horaFim,
+              )
+            ) {
+              erros.push(
+                `Funcionário já tem outra tarefa neste dia com horário conflituante (${outra.horaInicio} - ${outra.horaFim})`,
+              );
+              break;
+            }
+          }
+        }
       }
 
-      // Validar conflito de equipamento (mesmo dia, mesmo pedido)
-      const tarefasMesmoDiaMesmoEquipamento = tarefasData.filter(
-        (t) =>
-          t.data === tarefa.data &&
-          t.equipamento_id === tarefa.equipamento_id &&
-          tarefa.equipamento_id,
-      );
-      if (tarefasMesmoDiaMesmoEquipamento.length > 1) {
-        erros.push(
-          `Equipamento já está alocado noutra tarefa neste dia (${tarefa.data})`,
-        );
+      // Validar sobreposição de horário para o mesmo equipamento (se existir)
+      if (
+        tarefa.equipamento_id &&
+        tarefa.data &&
+        tarefa.horaInicio &&
+        tarefa.horaFim
+      ) {
+        for (let j = 0; j < tarefasData.length; j++) {
+          if (i === j) continue;
+          const outra = tarefasData[j];
+          if (
+            outra.data === tarefa.data &&
+            outra.equipamento_id === tarefa.equipamento_id &&
+            outra.horaInicio &&
+            outra.horaFim
+          ) {
+            if (
+              sobrepoe(
+                tarefa.horaInicio,
+                tarefa.horaFim,
+                outra.horaInicio,
+                outra.horaFim,
+              )
+            ) {
+              erros.push(
+                `Equipamento já está a ser utilizado noutra tarefa neste dia com horário conflituante (${outra.horaInicio} - ${outra.horaFim})`,
+              );
+              break;
+            }
+          }
+        }
       }
 
       if (erros.length > 0) {
@@ -278,30 +333,32 @@ function AdminAgendarServico() {
     const dataInicioPrevista = datas.reduce((a, b) => (a < b ? a : b));
     const dataFimPrevista = datas.reduce((a, b) => (a > b ? a : b));
 
+    // Construir payload com data_hora_inicio e data_hora_fim
     const payload = {
       pedidoId,
       dataInicioPrevista,
       dataFimPrevista,
-      tarefas: tarefasCompletas.map((t) => ({
-        tarefa_parametrizada_id: t.tarefa_id,
-        data: t.data,
-        horaInicio: t.horaInicio,
-        horaFim: t.horaFim,
-        funcionario_id: t.funcionario_id,
-        equipamento_id: t.equipamento_id || null,
-        consumiveis:
-          t.consumiveis?.map((c) => ({
-            consumivel_id: c.id,
-            quantidade_usada: c.quantidade,
-          })) || [],
-      })),
+      tarefas: tarefasCompletas.map((t) => {
+        const dataHoraInicio = `${t.data}T${t.horaInicio}:00`;
+        const dataHoraFim = `${t.data}T${t.horaFim}:00`;
+        return {
+          tarefa_parametrizada_id: t.tarefa_id,
+          data_hora_inicio: dataHoraInicio,
+          data_hora_fim: dataHoraFim,
+          funcionario_id: t.funcionario_id,
+          equipamento_id: t.equipamento_id || null,
+          consumiveis:
+            t.consumiveis?.map((c) => ({
+              consumivel_id: c.id,
+              quantidade_usada: c.quantidade,
+            })) || [],
+        };
+      }),
     };
 
     // VALIDAR NO BACKEND ANTES DE ABRIR O MODAL
     try {
       await api.post("/api/servicos/validar-agendamento", payload);
-
-      // Se chegou aqui, está tudo ok - abrir modal de resumo
       setModalResumo({
         open: true,
         pedidoId,
@@ -310,6 +367,36 @@ function AdminAgendarServico() {
     } catch (err) {
       const erroData = err.response?.data;
 
+      // Funções auxiliares para formatar mensagens
+      const formatarDataHora = (iso) => {
+        if (!iso || typeof iso !== "string") return iso;
+        const partes = iso.split("T");
+        if (partes.length !== 2) return iso;
+        const [ano, mes, dia] = partes[0].split("-");
+        const horaMin = partes[1].slice(0, 5);
+        return `${dia}/${mes}/${ano} ${horaMin}`;
+      };
+
+      const formatarMensagem = (msg) => {
+        let novaMsg = msg;
+        // Substituir "Funcionário ID X" por "Funcionário Nome"
+        novaMsg = novaMsg.replace(/Funcionário ID (\d+)/gi, (match, id) => {
+          const func = funcionarios.find((f) => f.id === parseInt(id));
+          return func ? `Funcionário ${func.nome}` : match;
+        });
+        // Substituir "Equipamento ID X" por "Equipamento Nome"
+        novaMsg = novaMsg.replace(/Equipamento ID (\d+)/gi, (match, id) => {
+          const eq = equipamentos.find((e) => e.id === parseInt(id));
+          return eq ? `Equipamento ${eq.nome}` : match;
+        });
+        // Substituir datas/horas ISO por formato legível
+        novaMsg = novaMsg.replace(
+          /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/g,
+          (iso) => formatarDataHora(iso),
+        );
+        return novaMsg;
+      };
+
       if (erroData?.erros && Array.isArray(erroData.erros)) {
         const novosErros = {};
         for (const item of erroData.erros) {
@@ -317,7 +404,7 @@ function AdminAgendarServico() {
             if (!novosErros[item.tarefa_id]) {
               novosErros[item.tarefa_id] = [];
             }
-            novosErros[item.tarefa_id].push(item.erro);
+            novosErros[item.tarefa_id].push(formatarMensagem(item.erro));
           }
         }
         setErroTarefa((prev) => ({
@@ -334,7 +421,7 @@ function AdminAgendarServico() {
             ...prev[pedidoId],
             [erroData.tarefa_id]: [
               ...(prev[pedidoId]?.[erroData.tarefa_id] || []),
-              erroData.erro,
+              formatarMensagem(erroData.erro),
             ],
           },
         }));
@@ -430,7 +517,9 @@ function AdminAgendarServico() {
     const { pedidoId, payload } = modalResumo;
 
     try {
-      await api.post("/api/servicos/com-tarefas", payload);
+      // O payload já deve estar no formato correto com data_hora_inicio e data_hora_fim
+      // (foi construído assim em handleAgendar)
+      await api.post("/api/servicos", payload);
       showToast("Serviço agendado com sucesso!", "success");
       setPedidos((prev) => prev.filter((p) => p.id !== pedidoId));
       setErroTarefa((prev) => {
@@ -930,6 +1019,18 @@ function AdminAgendarServico() {
                       const equipamento = equipamentos.find(
                         (e) => e.id === parseInt(tarefa.equipamento_id),
                       );
+                      // Extrair data e hora dos campos data_hora_inicio e data_hora_fim
+                      const dataInicio = new Date(tarefa.data_hora_inicio);
+                      const dataFim = new Date(tarefa.data_hora_fim);
+                      const dataStr = dataInicio.toLocaleDateString("pt-PT");
+                      const horaInicioStr = dataInicio.toLocaleTimeString(
+                        "pt-PT",
+                        { hour: "2-digit", minute: "2-digit" },
+                      );
+                      const horaFimStr = dataFim.toLocaleTimeString("pt-PT", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      });
 
                       return (
                         <div
@@ -942,14 +1043,11 @@ function AdminAgendarServico() {
                           <div className="grid grid-cols-2 gap-2 text-sm mt-2">
                             <p>
                               <span className="text-gray-500">Data:</span>{" "}
-                              {new Date(tarefa.data).toLocaleDateString(
-                                "pt-PT",
-                              )}
+                              {dataStr}
                             </p>
                             <p>
                               <span className="text-gray-500">Horário:</span>{" "}
-                              {tarefa.horaInicio.slice(0, 5)} -{" "}
-                              {tarefa.horaFim.slice(0, 5)}
+                              {horaInicioStr} - {horaFimStr}
                             </p>
                             <p>
                               <span className="text-gray-500">
