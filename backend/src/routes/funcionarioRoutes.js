@@ -27,7 +27,7 @@ async function isTarefaDoFuncionario(tarefaId, funcionarioId) {
   return res.rows.length > 0;
 }
 
-// POST /api/tarefas/:id/iniciar - iniciar uma tarefa (substituto do antigo registo de jornada)
+// POST /api/tarefas/:id/iniciar - iniciar uma tarefa (v2.0) - foto opcional
 router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res.status(403).json({ erro: "Apenas funcionários" });
@@ -38,15 +38,12 @@ router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
     return res.status(400).json({ erro: "ID da tarefa inválido" });
   }
 
-  const { foto_antes_base64 } = req.body;
-  if (!foto_antes_base64) {
-    return res.status(400).json({ erro: "A foto do início é obrigatória" });
-  }
+  const { foto_antes_base64 } = req.body; // pode ser null/undefined
 
   try {
     // 1. Verificar se a tarefa existe e pertence ao funcionário autenticado
     const tarefaRes = await db.query(
-      `SELECT id, servico_id, data_hora_inicio
+      `SELECT id, servico_id, data_hora_inicio_real
        FROM tarefa_servico
        WHERE id = $1 AND funcionario_id = $2`,
       [tarefaId, req.user.id],
@@ -60,32 +57,34 @@ router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
     const tarefa = tarefaRes.rows[0];
 
     // 2. Verificar se a tarefa já foi iniciada
-    if (tarefa.data_hora_inicio !== null) {
+    if (tarefa.data_hora_inicio_real !== null) {
       return res.status(400).json({ erro: "Tarefa já foi iniciada" });
     }
 
-    // 3. Fazer upload da foto para o Cloudinary
+    // 3. Fazer upload da foto apenas se for fornecida
     let fotoUrl = null;
-    try {
-      const { uploadToCloudinary } = require("../services/cloudinaryService");
-      fotoUrl = await uploadToCloudinary(foto_antes_base64);
-    } catch (err) {
-      console.error("Erro no upload da foto:", err);
-      // Se falhar o upload, podemos continuar sem foto? Melhor retornar erro.
-      return res.status(500).json({ erro: "Falha no upload da foto" });
+    if (foto_antes_base64) {
+      try {
+        const { uploadToCloudinary } = require("../services/cloudinaryService");
+        fotoUrl = await uploadToCloudinary(foto_antes_base64);
+      } catch (err) {
+        console.error("Erro no upload da foto:", err);
+        // Se o utilizador forneceu uma foto mas o upload falha, retornamos erro
+        return res.status(500).json({ erro: "Falha no upload da foto" });
+      }
     }
 
-    // 4. Atualizar a tarefa com a data/hora de início e a foto
+    // 4. Atualizar a tarefa com a data/hora de início real e a foto (se existir)
     const now = new Date();
     const result = await db.query(
       `UPDATE tarefa_servico
-       SET data_hora_inicio = $1, foto_antes_url = $2
+       SET data_hora_inicio_real = $1, foto_antes_url = $2
        WHERE id = $3
-       RETURNING id, servico_id, data_hora_inicio, foto_antes_url`,
+       RETURNING id, servico_id, data_hora_inicio_real, foto_antes_url`,
       [now, fotoUrl, tarefaId],
     );
 
-    // 5. (Opcional) Atualizar o estado do serviço para "em execução" se ainda não estiver
+    // 5. Atualizar o estado do serviço para "em execução" se ainda não estiver
     await db.query(
       `UPDATE servico
        SET estado = 'em execução'
@@ -103,7 +102,7 @@ router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
   }
 });
 
-// POST /api/tarefas/:tarefaId/pausas - iniciar uma pausa numa tarefa
+// POST /api/tarefas/:tarefaId/pausas - iniciar uma pausa numa tarefa (v2.0)
 router.post(
   "/tarefas/:tarefaId/pausas",
   authenticateToken,
@@ -125,9 +124,9 @@ router.post(
     try {
       // 1. Verificar se a tarefa existe e pertence ao funcionário
       const tarefa = await db.query(
-        `SELECT id, funcionario_id, data_hora_inicio, data_hora_fim
-       FROM tarefa_servico
-       WHERE id = $1 AND funcionario_id = $2`,
+        `SELECT id, funcionario_id, data_hora_inicio_real, data_hora_fim_real
+         FROM tarefa_servico
+         WHERE id = $1 AND funcionario_id = $2`,
         [tarefaId, req.user.id],
       );
       if (tarefa.rows.length === 0) {
@@ -139,19 +138,19 @@ router.post(
       const t = tarefa.rows[0];
 
       // 2. Verificar se a tarefa já foi iniciada e ainda não foi terminada
-      if (!t.data_hora_inicio) {
+      if (!t.data_hora_inicio_real) {
         return res
           .status(400)
           .json({ erro: "A tarefa ainda não foi iniciada" });
       }
-      if (t.data_hora_fim) {
+      if (t.data_hora_fim_real) {
         return res.status(400).json({ erro: "A tarefa já foi terminada" });
       }
 
-      // 3. Verificar se já existe uma pausa activa para esta tarefa (sem hora_fim)
+      // 3. Verificar se já existe uma pausa activa para esta tarefa (data_hora_fim == data_hora_inicio)
       const pausaActiva = await db.query(
         `SELECT id FROM pausa
-       WHERE tarefa_servico_id = $1 AND data_hora_fim = data_hora_inicio`,
+         WHERE tarefa_servico_id = $1 AND data_hora_fim = data_hora_inicio`,
         [tarefaId],
       );
       if (pausaActiva.rows.length > 0) {
@@ -164,8 +163,8 @@ router.post(
       const now = new Date();
       const result = await db.query(
         `INSERT INTO pausa (tarefa_servico_id, data_hora_inicio, data_hora_fim, tipo)
-       VALUES ($1, $2, $2, $3)
-       RETURNING *`,
+         VALUES ($1, $2, $2, $3)
+         RETURNING *`,
         [tarefaId, now, tipo],
       );
 
@@ -411,7 +410,7 @@ router.get(
   },
 );
 
-// POST /api/tarefas/:tarefaId/consumo - registar consumo de consumível numa tarefa (substituto do antigo)
+// POST /api/tarefas/:tarefaId/consumo - registar consumo de consumível numa tarefa (v2.0)
 router.post(
   "/tarefas/:tarefaId/consumo",
   authenticateToken,
@@ -432,11 +431,11 @@ router.post(
 
     const client = await db.connect();
     try {
-      // Verificar se a tarefa pertence ao funcionário e está em execução
+      // Verificar se a tarefa pertence ao funcionário e está em execução (já iniciada, não terminada)
       const tarefaRes = await client.query(
-        `SELECT id, servico_id, data_hora_inicio, data_hora_fim
-       FROM tarefa_servico
-       WHERE id = $1 AND funcionario_id = $2`,
+        `SELECT id, servico_id, data_hora_inicio_real, data_hora_fim_real
+         FROM tarefa_servico
+         WHERE id = $1 AND funcionario_id = $2`,
         [tarefaId, req.user.id],
       );
       if (tarefaRes.rows.length === 0) {
@@ -445,17 +444,17 @@ router.post(
           .json({ erro: "Tarefa não encontrada ou não lhe pertence" });
       }
       const tarefa = tarefaRes.rows[0];
-      if (!tarefa.data_hora_inicio) {
+      if (!tarefa.data_hora_inicio_real) {
         return res.status(400).json({ erro: "Tarefa ainda não foi iniciada" });
       }
-      if (tarefa.data_hora_fim) {
+      if (tarefa.data_hora_fim_real) {
         return res.status(400).json({ erro: "Tarefa já foi terminada" });
       }
 
       // Obter dados do consumível
       const consumivelRes = await client.query(
         `SELECT custo_unitario, quantidade_stock, nome, unidade
-       FROM consumivel WHERE id = $1`,
+         FROM consumivel WHERE id = $1`,
         [consumivelId],
       );
       if (consumivelRes.rows.length === 0) {
@@ -471,17 +470,17 @@ router.post(
 
       await client.query("BEGIN");
 
-      // Inserir consumo em tarefa_consumivel
+      // Inserir consumo em tarefa_consumivel (apenas quantidade usada)
       await client.query(
         `INSERT INTO tarefa_consumivel (tarefa_servico_id, consumivel_id, quantidade_usada, custo_unitario, data_hora)
-       VALUES ($1, $2, $3, $4, NOW())`,
+         VALUES ($1, $2, $3, $4, NOW())`,
         [tarefaId, consumivelId, quantidadeUsada, custo_unitario],
       );
 
       // Inserir movimento de stock (saída) associado à tarefa
       await client.query(
         `INSERT INTO movimento_stock (consumivel_id, tipo, quantidade, custo_unitario, tarefa_servico_id, observacao)
-       VALUES ($1, 'saída', $2, $3, $4, $5)`,
+         VALUES ($1, 'saída', $2, $3, $4, $5)`,
         [
           consumivelId,
           quantidadeUsada,
@@ -798,20 +797,20 @@ router.get("/estado-tarefas", authenticateToken, async (req, res) => {
        FROM tarefa_servico
        WHERE servico_id = $1
          AND funcionario_id = $2
-         AND data_hora_inicio IS NOT NULL
-         AND data_hora_fim IS NULL
+         AND data_hora_inicio_real IS NOT NULL
+         AND data_hora_fim_real IS NULL
        LIMIT 1`,
       [servicoId, req.user.id],
     );
     const tarefaAtivaId = tarefaAtivaRes.rows[0]?.tarefa_servico_id || null;
 
-    // Buscar IDs das tarefas concluídas
+    // Buscar IDs das tarefas concluídas (data_hora_fim_real preenchida)
     const tarefasConcluidasRes = await db.query(
       `SELECT id AS tarefa_servico_id
        FROM tarefa_servico
        WHERE servico_id = $1
          AND funcionario_id = $2
-         AND data_hora_fim IS NOT NULL`,
+         AND data_hora_fim_real IS NOT NULL`,
       [servicoId, req.user.id],
     );
     const tarefasConcluidas = tarefasConcluidasRes.rows.map(
@@ -841,6 +840,7 @@ router.get("/pausa-ativa", authenticateToken, async (req, res) => {
        JOIN tarefa_servico ts ON p.tarefa_servico_id = ts.id
        WHERE ts.funcionario_id = $1
          AND p.data_hora_fim = p.data_hora_inicio
+       ORDER BY p.data_hora_inicio DESC
        LIMIT 1`,
       [req.user.id],
     );
@@ -889,11 +889,8 @@ router.put("/pausa/:id/retomar", authenticateToken, async (req, res) => {
 
     const pausa = check.rows[0];
 
-    // Se já tiver data_hora_fim diferente de data_hora_inicio, já foi terminada
-    if (
-      pausa.data_hora_fim !== null &&
-      pausa.data_hora_fim.getTime() !== pausa.data_hora_inicio.getTime()
-    ) {
+    // Se a data_hora_fim for diferente da data_hora_inicio, a pausa já foi terminada
+    if (pausa.data_hora_fim.getTime() !== pausa.data_hora_inicio.getTime()) {
       return res.status(400).json({ erro: "Pausa já foi terminada" });
     }
 
@@ -953,6 +950,102 @@ router.get("/tarefas/ativo", authenticateToken, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ erro: "Erro ao verificar tarefa ativa" });
+  }
+});
+
+// PUT /api/tarefas/:id/terminar - terminar uma tarefa (v2.0) - foto opcional
+router.put("/tarefas/:id/terminar", authenticateToken, async (req, res) => {
+  if (req.user.perfil !== "funcionario") {
+    return res.status(403).json({ erro: "Apenas funcionários" });
+  }
+
+  const tarefaId = parseInt(req.params.id);
+  if (isNaN(tarefaId)) {
+    return res.status(400).json({ erro: "ID da tarefa inválido" });
+  }
+
+  const { foto_depois_base64 } = req.body; // opcional
+
+  try {
+    // 1. Verificar se a tarefa existe e pertence ao funcionário autenticado
+    const tarefaRes = await db.query(
+      `SELECT id, servico_id, data_hora_inicio_real
+       FROM tarefa_servico
+       WHERE id = $1 AND funcionario_id = $2`,
+      [tarefaId, req.user.id],
+    );
+    if (tarefaRes.rows.length === 0) {
+      return res
+        .status(403)
+        .json({ erro: "Tarefa não encontrada ou não lhe pertence" });
+    }
+
+    const tarefa = tarefaRes.rows[0];
+
+    // 2. Verificar se a tarefa já foi iniciada
+    if (tarefa.data_hora_inicio_real === null) {
+      return res.status(400).json({ erro: "A tarefa ainda não foi iniciada" });
+    }
+
+    // 3. Verificar se a tarefa já foi terminada
+    const tarefaFimRes = await db.query(
+      `SELECT data_hora_fim_real FROM tarefa_servico WHERE id = $1`,
+      [tarefaId],
+    );
+    if (tarefaFimRes.rows[0].data_hora_fim_real !== null) {
+      return res.status(400).json({ erro: "Tarefa já foi terminada" });
+    }
+
+    // 4. Fazer upload da foto apenas se fornecida
+    let fotoUrl = null;
+    if (foto_depois_base64) {
+      try {
+        const { uploadToCloudinary } = require("../services/cloudinaryService");
+        fotoUrl = await uploadToCloudinary(foto_depois_base64);
+      } catch (err) {
+        console.error("Erro no upload da foto depois:", err);
+        return res.status(500).json({ erro: "Falha no upload da foto" });
+      }
+    }
+
+    // 5. Atualizar a tarefa com a data/hora de fim real e a foto (se existir)
+    const now = new Date();
+    const result = await db.query(
+      `UPDATE tarefa_servico
+       SET data_hora_fim_real = $1, foto_depois_url = $2
+       WHERE id = $3
+       RETURNING id, servico_id, data_hora_inicio_real, data_hora_fim_real, foto_antes_url, foto_depois_url`,
+      [now, fotoUrl, tarefaId],
+    );
+
+    // 6. Verificar se todas as tarefas do serviço estão concluídas
+    const servicoId = tarefa.servico_id;
+    const tarefasRestantes = await db.query(
+      `SELECT COUNT(*) as total
+       FROM tarefa_servico
+       WHERE servico_id = $1 AND data_hora_fim_real IS NULL`,
+      [servicoId],
+    );
+    const restantes = parseInt(tarefasRestantes.rows[0].total, 10);
+    if (restantes === 0) {
+      await db.query(`UPDATE servico SET estado = 'concluído' WHERE id = $1`, [
+        servicoId,
+      ]);
+      await db.query(
+        `UPDATE pedido SET estado = 'concluído'
+         WHERE id = (SELECT pedido_id FROM servico WHERE id = $1)`,
+        [servicoId],
+      );
+    }
+
+    res.status(200).json({
+      mensagem: "Tarefa terminada com sucesso",
+      tarefa: result.rows[0],
+      todas_tarefas_concluidas: restantes === 0,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: "Erro ao terminar tarefa" });
   }
 });
 

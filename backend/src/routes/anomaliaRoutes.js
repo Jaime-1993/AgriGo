@@ -16,7 +16,7 @@ async function isServicoDoCliente(servicoId, clienteId) {
   return res.rows.length > 0;
 }
 
-// POST /api/anomalias - registar anomalia (funcionário)
+// POST /api/anomalias - registar anomalia (funcionário) v2.0
 router.post("/", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res
@@ -32,16 +32,24 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Verificar se a tarefa existe e pertence ao funcionário
+    // Verificar se a tarefa existe, pertence ao funcionário e está em execução (já iniciada, não terminada)
     const tarefa = await db.query(
-      `SELECT id FROM tarefa_servico
+      `SELECT id, data_hora_inicio_real, data_hora_fim_real
+       FROM tarefa_servico
        WHERE id = $1 AND funcionario_id = $2`,
       [tarefa_servico_id, req.user.id],
     );
     if (tarefa.rows.length === 0) {
-      return res.status(403).json({
-        erro: "Tarefa não encontrada ou não pertence a este funcionário",
-      });
+      return res
+        .status(403)
+        .json({ erro: "Tarefa não encontrada ou não lhe pertence" });
+    }
+    const t = tarefa.rows[0];
+    if (!t.data_hora_inicio_real) {
+      return res.status(400).json({ erro: "A tarefa ainda não foi iniciada" });
+    }
+    if (t.data_hora_fim_real) {
+      return res.status(400).json({ erro: "A tarefa já foi terminada" });
     }
 
     // Upload da foto para Cloudinary (se existir)
@@ -68,13 +76,13 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/anomalias/servico/:servicoId - listar anomalias (admin ou cliente dono)
+// GET /api/anomalias/servico/:servicoId - listar anomalias (admin ou cliente dono) v2.0
 router.get("/servico/:servicoId", authenticateToken, async (req, res) => {
   const servicoId = parseInt(req.params.servicoId);
   if (isNaN(servicoId)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Admin vê tudo (todas as anomalias das tarefas do serviço)
+    // Admin vê todas as anomalias das tarefas do serviço
     if (req.user.perfil === "administrador") {
       const result = await db.query(
         `SELECT a.*, ts.descricao as tarefa_descricao

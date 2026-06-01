@@ -20,7 +20,6 @@ function FuncionarioDashboard() {
           api.get("/api/servicos/funcionario/proximo-simples"),
           api.get("/api/servicos/funcionario/agendados"),
         ]);
-
         setProximoServico(proximoRes.data);
         setTotalAgendados(agendadosRes.data.total || 0);
       } catch (err) {
@@ -38,6 +37,15 @@ function FuncionarioDashboard() {
     localStorage.removeItem("user");
     navigate("/login-staff");
   };
+
+  // Determinar texto e estilo do botão esquerdo
+  const botaoEsquerdoHabilitado = !!proximoServico;
+  let tituloEsquerdo = "Iniciar Serviço";
+  let subtituloEsquerdo = "Começar jornada de trabalho";
+  if (proximoServico && proximoServico.estado === "em execução") {
+    tituloEsquerdo = "Continuar Serviço";
+    subtituloEsquerdo = "Continuar trabalho em andamento";
+  }
 
   return (
     <div
@@ -104,11 +112,11 @@ function FuncionarioDashboard() {
                       </>
                     ) : (
                       <>
-                        <div className="text-3xl font-bold text-stone-800">
-                          0
+                        <div className="text-xl font-bold text-stone-800">
+                          —
                         </div>
                         <div className="text-sm text-stone-700">
-                          Próximo serviço
+                          Sem serviços pendentes
                         </div>
                       </>
                     )}
@@ -127,19 +135,19 @@ function FuncionarioDashboard() {
                 {/* Botões de navegação */}
                 <div className="flex flex-col sm:flex-row gap-4 mt-4">
                   <button
-                    onClick={() => navigate("/funcionario/servico/dia")}
-                    className="flex-1 bg-green-100 hover:bg-green-200 p-6 rounded-xl shadow text-center transition"
+                    onClick={() => {
+                      if (botaoEsquerdoHabilitado)
+                        navigate("/funcionario/servico/dia");
+                    }}
+                    disabled={!botaoEsquerdoHabilitado}
+                    className={`flex-1 p-6 rounded-xl shadow text-center transition ${
+                      botaoEsquerdoHabilitado
+                        ? "bg-green-100 hover:bg-green-200 cursor-pointer"
+                        : "bg-stone-200 text-stone-500 cursor-not-allowed"
+                    }`}
                   >
-                    <h4 className="text-xl font-bold text-green-800">
-                      {proximoServico?.estado === "em execução"
-                        ? "Continuar Serviço"
-                        : "Iniciar Serviço"}
-                    </h4>
-                    <p className="text-green-700">
-                      {proximoServico?.estado === "em execução"
-                        ? "Continuar trabalho em andamento"
-                        : "Começar jornada de trabalho"}
-                    </p>
+                    <h4 className="text-xl font-bold">{tituloEsquerdo}</h4>
+                    <p>{subtituloEsquerdo}</p>
                   </button>
 
                   <button

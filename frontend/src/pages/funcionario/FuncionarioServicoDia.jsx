@@ -123,9 +123,9 @@ function FuncionarioServicoDia() {
     message: "",
     type: "", // "success", "error", "info"
   });
-  const [registoDiarioId, setRegistoDiarioId] = useState(null);
+
   const [pausaId, setPausaId] = useState(null);
-  const [registoTarefaId, setRegistoTarefaId] = useState(null);
+
   const [toastTerminar, setToastTerminar] = useState({
     open: false,
     message: "",
@@ -196,33 +196,10 @@ function FuncionarioServicoDia() {
         // Carregar estado das tarefas (tarefa ativa e concluídas)
         if (res.data?.id) {
           const servicoId = res.data.id;
-          carregarEstadoTarefas(servicoId);
-
-          // Buscar registo_tarefa_id ativo para esta tarefa
-          try {
-            const tarefaAtivaRes = await api.get(
-              `/api/estado-tarefas?servicoId=${servicoId}`,
-            );
-            if (tarefaAtivaRes.data.tarefaAtivaId) {
-              // Buscar o registo_tarefa_id a partir do tarefa_servico_id
-              const registoTarefaRes = await api.get(
-                `/api/registo-tarefa/ativo?tarefaServicoId=${tarefaAtivaRes.data.tarefaAtivaId}`,
-              );
-              if (registoTarefaRes.data.id) {
-                setRegistoTarefaId(registoTarefaRes.data.id);
-              }
-            }
-          } catch (err) {
-            console.error("Erro ao buscar registo tarefa ativo:", err);
-          }
+          await carregarEstadoTarefas(servicoId);
         }
-
-        // Carregar registo diário (para usar nas pausas)
-        const registoRes = await api.get("/api/registo-diario/hoje");
-        setRegistoDiarioId(registoRes.data.id);
-
-        // Verificar se existe pausa ativa
-        const pausaRes = await api.get("/api/registo-diario/pausa-ativa");
+        // Verificar se existe pausa ativa (v2.0)
+        const pausaRes = await api.get("/api/pausa-ativa");
         if (pausaRes.data.ativa) {
           setPausaAtiva(true);
           setPausaId(pausaRes.data.pausa_id);
@@ -324,18 +301,10 @@ function FuncionarioServicoDia() {
   const confirmarInicioTarefa = async () => {
     const { tarefaId } = modalIniciar;
 
-    // Obter ou criar registo diário
-    let registoDiarioId;
-    try {
-      const res = await api.get("/api/registo-diario/hoje");
-      registoDiarioId = res.data.id;
-      // Guardar no estado para usar nas pausas
-      setRegistoDiarioId(registoDiarioId);
-    } catch (err) {
-      console.error("Erro ao obter registo diário:", err);
+    if (!fotoAntesBase64 && !pularConfirmado) {
       setToastIniciar({
         open: true,
-        message: "Erro ao obter registo diário. Tente novamente.",
+        message: "É necessário tirar uma foto ou clicar em Pular.",
         type: "error",
       });
       setTimeout(
@@ -345,17 +314,6 @@ function FuncionarioServicoDia() {
       return;
     }
 
-    // Hora atual no formato HH:MM:SS
-    const agora = new Date();
-    const horaInicio = agora.toTimeString().slice(0, 8);
-
-    const payload = {
-      registo_diario_id: registoDiarioId,
-      tarefa_servico_id: tarefaId,
-      hora_inicio: horaInicio,
-      foto_antes_base64: fotoAntesBase64,
-    };
-
     setCarregandoCloudinary(true);
     setToastIniciar({
       open: true,
@@ -364,17 +322,9 @@ function FuncionarioServicoDia() {
     });
 
     try {
-      const response = await api.post("/api/registo-tarefa/iniciar", payload);
-      // console.log("Resposta do backend:", response.data);
-
-      if (response.data.foto_url) {
-        // console.log("URL da foto no Cloudinary:", response.data.foto_url);
-      }
-
-      // Guardar o registo_tarefa_id para usar nos consumos e terminar tarefa
-      if (response.data.registo_tarefa_id) {
-        setRegistoTarefaId(response.data.registo_tarefa_id);
-      }
+      await api.post(`/api/tarefas/${tarefaId}/iniciar`, {
+        foto_antes_base64: fotoAntesBase64 || null,
+      });
 
       setToastIniciar({
         open: true,
@@ -390,11 +340,9 @@ function FuncionarioServicoDia() {
       setTarefaAtivaId(tarefaId);
     } catch (err) {
       console.error("Erro ao iniciar tarefa:", err.response?.data || err);
-
       setToastIniciar({
         open: true,
-        message:
-          "Erro ao processar foto. Clique em Pular para continuar sem foto.",
+        message: err.response?.data?.erro || "Erro ao iniciar tarefa",
         type: "error",
       });
     } finally {
@@ -428,20 +376,17 @@ function FuncionarioServicoDia() {
   };
 
   const iniciarPausa = async () => {
-    if (!registoDiarioId) {
-      console.error("Sem registo diário");
+    const { tarefaId } = modalPausa;
+    if (!tarefaId) {
+      console.error("Sem tarefa ativa");
       return;
     }
 
     try {
-      const response = await api.post(
-        `/api/registo-diario/${registoDiarioId}/pausas`,
-        {
-          tipo: pausaForm.tipo,
-        },
-      );
+      const response = await api.post(`/api/tarefas/${tarefaId}/pausas`, {
+        tipo: pausaForm.tipo,
+      });
 
-      // Guardar o ID da pausa para usar no retomar
       if (response.data.id) {
         setPausaId(response.data.id);
       }
@@ -529,22 +474,22 @@ function FuncionarioServicoDia() {
 
   const confirmarAnomalia = async () => {
     const { justificacao } = anomaliaForm;
+    const { tarefaId } = modalAnomalia; // obter o ID da tarefa a partir do modal
 
     if (!justificacao.trim()) {
       setToastAnomalia({
         open: true,
-        message: "A justificacao e obrigatoria.",
+        message: "A justificação é obrigatória.",
         type: "error",
       });
       return;
     }
 
-    const servicoId = servico?.id;
-    if (!servicoId) {
-      console.error("Servico ID nao encontrado");
+    if (!tarefaId) {
+      console.error("Tarefa ID não encontrado");
       setToastAnomalia({
         open: true,
-        message: "Erro: Servico nao identificado.",
+        message: "Erro: Tarefa não identificada.",
         type: "error",
       });
       return;
@@ -552,7 +497,7 @@ function FuncionarioServicoDia() {
 
     try {
       const response = await api.post("/api/anomalias", {
-        servico_id: servicoId,
+        tarefa_servico_id: tarefaId, // campo correto no v2.0
         justificacao: justificacao.trim(),
         foto_base64: anomaliaForm.fotoBase64 || null,
       });
@@ -575,8 +520,6 @@ function FuncionarioServicoDia() {
         setModalAnomalia({ open: false, tarefaId: null, tarefaNome: "" });
         setToastAnomalia({ open: false, message: "", type: "" });
       }, 2000);
-
-      // Opcional: recarregar a lista de anomalias ou atualizar o estado local
     } catch (err) {
       console.error("Erro ao reportar anomalia:", err);
       setToastAnomalia({
@@ -631,39 +574,19 @@ function FuncionarioServicoDia() {
   const confirmarConsumos = async () => {
     const { tarefaId } = modalConsumiveis;
 
-    // Filtrar consumiveis com quantidade > 0
+    // Filtrar consumíveis com quantidade > 0
     const consumosParaRegistar = Object.entries(quantidadesConsumiveis)
       .filter(([, quantidade]) => quantidade > 0)
-      .map(([consumivelId, quantidade]) => {
-        const consumivel = listaConsumiveis.find(
-          (c) => c.id === parseInt(consumivelId),
-        );
-        return {
-          consumivelId: parseInt(consumivelId),
-          quantidade: quantidade,
-          custoUnitario: consumivel?.custo_unitario || 0,
-        };
-      });
+      .map(([consumivelId, quantidade]) => ({
+        consumivelId: parseInt(consumivelId),
+        quantidade: quantidade,
+      }));
 
-    // VALIDACAO: pelo menos um consumivel selecionado
+    // Validação: pelo menos um consumível selecionado
     if (consumosParaRegistar.length === 0) {
       setToastConsumiveis({
         open: true,
-        message: "Selecione pelo menos um consumivel ou clique em Pular.",
-        type: "error",
-      });
-      setTimeout(() => {
-        setToastConsumiveis({ open: false, message: "", type: "" });
-      }, 3000);
-      return;
-    }
-
-    // Precisamos do registo_tarefa_id (guardado ao iniciar a tarefa)
-    if (!registoTarefaId) {
-      console.error("Sem registo_tarefa_id");
-      setToastConsumiveis({
-        open: true,
-        message: "Erro: Identificador da tarefa não encontrado.",
+        message: "Selecione pelo menos um consumível ou clique em Pular.",
         type: "error",
       });
       setTimeout(() => {
@@ -673,9 +596,9 @@ function FuncionarioServicoDia() {
     }
 
     try {
-      // Registar cada consumo na API
+      // Registar cada consumo usando o endpoint v2.0
       for (const consumo of consumosParaRegistar) {
-        await api.post(`/api/registo-tarefa/${registoTarefaId}/consumo`, {
+        await api.post(`/api/tarefas/${tarefaId}/consumo`, {
           consumivelId: consumo.consumivelId,
           quantidadeUsada: consumo.quantidade,
         });
@@ -688,7 +611,7 @@ function FuncionarioServicoDia() {
         tarefaNome: "",
       });
 
-      // Abrir modal para terminar tarefa (Fase 8)
+      // Abrir modal para terminar tarefa
       abrirModalTerminar(tarefaId, modalConsumiveis.tarefaNome);
     } catch (err) {
       console.error("Erro ao registar consumos:", err);
@@ -759,16 +682,8 @@ function FuncionarioServicoDia() {
 
   const confirmarTerminoTarefa = async () => {
     const { tarefaId } = modalTerminar;
+    if (!tarefaId) return;
 
-    if (!registoTarefaId) {
-      console.error("Sem registo tarefa id");
-      return;
-    }
-
-    const agora = new Date();
-    const horaFim = agora.toTimeString().slice(0, 8);
-
-    // Mostrar toast de processamento
     setToastTerminar({
       open: true,
       message: "A processar imagem...",
@@ -776,39 +691,19 @@ function FuncionarioServicoDia() {
     });
 
     try {
-      const response = await api.put(
-        `/api/registo-tarefa/${registoTarefaId}/terminar`,
-        {
-          hora_fim: horaFim,
-          foto_depois_base64: fotoDepoisBase64 || null,
-        },
-      );
+      const response = await api.put(`/api/tarefas/${tarefaId}/terminar`, {
+        foto_depois_base64: fotoDepoisBase64 || null,
+      });
 
-      // console.log("Tarefa terminada:", response.data);
-
-      // Atualizar estado local
       setTarefasConcluidas((prev) => [...prev, tarefaId]);
       setTarefaAtivaId(null);
-
-      // Fechar modal e limpar estados
       setModalTerminar({ open: false, tarefaId: null, tarefaNome: "" });
       setFotoDepoisPreview(null);
       setFotoDepoisBase64(null);
       setFotoDepoisUrlFake(null);
       setPularConfirmadoTerminar(false);
 
-      // Se o serviço foi concluído, terminar jornada, mostrar toast e redirecionar
       if (response.data.todas_tarefas_concluidas) {
-        // Terminar jornada
-        if (registoDiarioId) {
-          try {
-            await api.put(`/api/registo-diario/${registoDiarioId}/terminar`);
-            // console.log("Jornada terminada com sucesso");
-          } catch (err) {
-            console.error("Erro ao terminar jornada:", err);
-          }
-        }
-
         setToastTerminar({
           open: true,
           message: "Serviço concluído com sucesso!",
@@ -827,7 +722,7 @@ function FuncionarioServicoDia() {
         );
       }
     } catch (err) {
-      console.error("Erro ao terminar tarefa:", err);
+      console.error(err);
       setToastTerminar({
         open: true,
         message: err.response?.data?.erro || "Erro ao terminar tarefa",
@@ -852,6 +747,29 @@ function FuncionarioServicoDia() {
     setFotoDepoisUrlFake(null);
     setPularConfirmadoTerminar(false);
   };
+
+  // Calcular equipamentos com total de horas a partir das tarefas
+  const equipamentosComHoras = (() => {
+    if (!servico?.tarefas) return [];
+    const mapa = new Map();
+    servico.tarefas.forEach((tarefa) => {
+      const eqId = tarefa.equipamento_id;
+      if (eqId && tarefa.horas_previstas) {
+        let nome = `Equipamento ${eqId}`;
+        if (servico.equipamentos) {
+          const eqInfo = servico.equipamentos.find((e) => e.id === eqId);
+          if (eqInfo) nome = eqInfo.nome;
+        }
+        const horas = parseFloat(tarefa.horas_previstas) || 0;
+        if (mapa.has(eqId)) {
+          mapa.get(eqId).totalHoras += horas;
+        } else {
+          mapa.set(eqId, { nome, totalHoras: horas });
+        }
+      }
+    });
+    return Array.from(mapa.values());
+  })();
 
   return (
     <div
@@ -934,21 +852,20 @@ function FuncionarioServicoDia() {
                     </div>
 
                     {/* Equipamentos alocados */}
-                    {servico.equipamentos &&
-                      servico.equipamentos.length > 0 && (
-                        <div>
-                          <h4 className="font-semibold text-gray-800 mb-2">
-                            Equipamentos alocados
-                          </h4>
-                          <ul className="list-disc pl-5 text-sm space-y-1">
-                            {servico.equipamentos.map((eq) => (
-                              <li key={eq.id}>
-                                {eq.nome} - {eq.horas_utilizadas} horas
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
+                    {equipamentosComHoras.length > 0 && (
+                      <div>
+                        <h4 className="font-semibold text-gray-800 mb-2">
+                          Equipamentos alocados
+                        </h4>
+                        <ul className="list-disc pl-5 text-sm space-y-1">
+                          {equipamentosComHoras.map((eq, idx) => (
+                            <li key={idx}>
+                              {eq.nome} - {eq.totalHoras.toFixed(2)} horas
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                     {/* Consumíveis alocados */}
                     {servico.consumiveis && servico.consumiveis.length > 0 && (
@@ -959,7 +876,7 @@ function FuncionarioServicoDia() {
                         <ul className="list-disc pl-5 text-sm space-y-1">
                           {servico.consumiveis.map((cons) => (
                             <li key={cons.id}>
-                              {cons.nome}: {cons.quantidade_usada}{" "}
+                              {cons.nome}: {cons.quantidade_prevista}{" "}
                               {cons.unidade}
                             </li>
                           ))}

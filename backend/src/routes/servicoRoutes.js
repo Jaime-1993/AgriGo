@@ -71,13 +71,13 @@ router.get("/funcionario/proximos", authenticateToken, async (req, res) => {
       [req.user.id],
     );
 
-    // Para cada serviço, buscar as tarefas
+    // Para cada serviço, buscar apenas as tarefas do funcionário
     for (let servico of result.rows) {
       const tarefasRes = await db.query(
         `SELECT ts.id, ts.descricao, ts.horas_previstas
          FROM tarefa_servico ts
-         WHERE ts.servico_id = $1`,
-        [servico.id],
+         WHERE ts.servico_id = $1 AND ts.funcionario_id = $2`,
+        [servico.id, req.user.id],
       );
       servico.tarefas = tarefasRes.rows;
     }
@@ -221,11 +221,9 @@ router.post("/", authenticateToken, async (req, res) => {
         );
         if (funcCheck.rows.length === 0) {
           await client.query("ROLLBACK");
-          return res
-            .status(404)
-            .json({
-              erro: `Funcionário com id ${funcionario_id} não encontrado`,
-            });
+          return res.status(404).json({
+            erro: `Funcionário com id ${funcionario_id} não encontrado`,
+          });
         }
 
         // Validar equipamento (se fornecido)
@@ -236,11 +234,9 @@ router.post("/", authenticateToken, async (req, res) => {
           );
           if (eqCheck.rows.length === 0) {
             await client.query("ROLLBACK");
-            return res
-              .status(404)
-              .json({
-                erro: `Equipamento com id ${equipamento_id} não encontrado`,
-              });
+            return res.status(404).json({
+              erro: `Equipamento com id ${equipamento_id} não encontrado`,
+            });
           }
         }
 
@@ -282,11 +278,9 @@ router.post("/", authenticateToken, async (req, res) => {
             );
             if (costRes.rows.length === 0) {
               await client.query("ROLLBACK");
-              return res
-                .status(404)
-                .json({
-                  erro: `Consumível com id ${consumivel_id} não encontrado`,
-                });
+              return res.status(404).json({
+                erro: `Consumível com id ${consumivel_id} não encontrado`,
+              });
             }
             const custoUnitario = parseFloat(costRes.rows[0].custo_unitario);
             await client.query(
@@ -851,21 +845,26 @@ router.get("/:id", authenticateToken, async (req, res) => {
     }
     const servico = servicoRes.rows[0];
 
-    // Tarefas do serviço (com detalhes da tarefa parametrizada) - usar datas previstas
-    const tarefas = await db.query(
-      `SELECT ts.id, ts.descricao, ts.horas_previstas,
-              ts.funcionario_id, ts.equipamento_id,
-              ts.data_hora_inicio_prevista, ts.data_hora_fim_prevista,
-              ts.foto_antes_url, ts.foto_depois_url,
-              tp.nome as tarefa_nome
-       FROM tarefa_servico ts
-       JOIN tarefa_parametrizada tp ON ts.tarefa_parametrizada_id = tp.id
-       WHERE ts.servico_id = $1
-       ORDER BY ts.id`,
-      [servicoId],
-    );
+    // --- Tarefas do serviço (com filtro para funcionário) ---
+    let tarefasQuery = `
+      SELECT ts.id, ts.descricao, ts.horas_previstas,
+             ts.funcionario_id, ts.equipamento_id,
+             ts.data_hora_inicio_prevista, ts.data_hora_fim_prevista,
+             ts.foto_antes_url, ts.foto_depois_url,
+             tp.nome as tarefa_nome
+      FROM tarefa_servico ts
+      JOIN tarefa_parametrizada tp ON ts.tarefa_parametrizada_id = tp.id
+      WHERE ts.servico_id = $1
+    `;
+    const params = [servicoId];
+    if (req.user.perfil === "funcionario") {
+      tarefasQuery += ` AND ts.funcionario_id = $2`;
+      params.push(req.user.id);
+    }
+    tarefasQuery += ` ORDER BY ts.id`;
+    const tarefas = await db.query(tarefasQuery, params);
 
-    // Funcionários alocados (distinct a partir das tarefas)
+    // --- Funcionários alocados (todos, para contexto) ---
     const funcionarios = await db.query(
       `SELECT DISTINCT f.id, f.nome as funcionario_nome
        FROM tarefa_servico ts
@@ -874,45 +873,60 @@ router.get("/:id", authenticateToken, async (req, res) => {
       [servicoId],
     );
 
-    // Equipamentos utilizados (distinct a partir das tarefas)
-    const equipamentos = await db.query(
-      `SELECT DISTINCT e.id, e.nome as equipamento_nome
-       FROM tarefa_servico ts
-       JOIN equipamento e ON ts.equipamento_id = e.id
-       WHERE ts.servico_id = $1 AND ts.equipamento_id IS NOT NULL`,
-      [servicoId],
-    );
+    // --- Equipamentos utilizados (apenas nas tarefas do funcionário) ---
+    let equipamentosQuery = `
+      SELECT DISTINCT e.id, e.nome as equipamento_nome
+      FROM tarefa_servico ts
+      JOIN equipamento e ON ts.equipamento_id = e.id
+      WHERE ts.servico_id = $1 AND ts.equipamento_id IS NOT NULL
+    `;
+    const equipParams = [servicoId];
+    if (req.user.perfil === "funcionario") {
+      equipamentosQuery += ` AND ts.funcionario_id = $2`;
+      equipParams.push(req.user.id);
+    }
+    const equipamentos = await db.query(equipamentosQuery, equipParams);
 
-    // Consumíveis – com quantidade_prevista e unidade
-    const consumiveis = await db.query(
-      `SELECT tc.id, 
-              tc.quantidade_prevista, 
-              tc.quantidade_usada, 
-              tc.custo_unitario, 
-              tc.data_hora,
-              c.nome as consumivel_nome,
-              c.unidade,
-              ts.id as tarefa_servico_id
-       FROM tarefa_consumivel tc
-       JOIN tarefa_servico ts ON tc.tarefa_servico_id = ts.id
-       JOIN consumivel c ON tc.consumivel_id = c.id
-       WHERE ts.servico_id = $1
-       ORDER BY tc.data_hora DESC`,
-      [servicoId],
-    );
+    // --- Consumíveis planeados (apenas das tarefas do funcionário) ---
+    let consumiveisQuery = `
+      SELECT tc.id, 
+             tc.quantidade_prevista, 
+             tc.quantidade_usada, 
+             tc.custo_unitario, 
+             tc.data_hora,
+             c.nome as consumivel_nome,
+             c.unidade,
+             ts.id as tarefa_servico_id
+      FROM tarefa_consumivel tc
+      JOIN tarefa_servico ts ON tc.tarefa_servico_id = ts.id
+      JOIN consumivel c ON tc.consumivel_id = c.id
+      WHERE ts.servico_id = $1
+    `;
+    const consParams = [servicoId];
+    if (req.user.perfil === "funcionario") {
+      consumiveisQuery += ` AND ts.funcionario_id = $2`;
+      consParams.push(req.user.id);
+    }
+    consumiveisQuery += ` ORDER BY tc.data_hora DESC`;
+    const consumiveis = await db.query(consumiveisQuery, consParams);
 
-    // Anomalias (associadas a tarefas)
-    const anomalias = await db.query(
-      `SELECT a.id, a.justificacao, a.data_hora, a.foto_url,
-              ts.id as tarefa_servico_id, ts.descricao as tarefa_descricao
-       FROM anomalia a
-       JOIN tarefa_servico ts ON a.tarefa_servico_id = ts.id
-       WHERE ts.servico_id = $1
-       ORDER BY a.data_hora DESC`,
-      [servicoId],
-    );
+    // --- Anomalias (associadas a tarefas, filtradas para funcionário) ---
+    let anomaliasQuery = `
+      SELECT a.id, a.justificacao, a.data_hora, a.foto_url,
+             ts.id as tarefa_servico_id, ts.descricao as tarefa_descricao
+      FROM anomalia a
+      JOIN tarefa_servico ts ON a.tarefa_servico_id = ts.id
+      WHERE ts.servico_id = $1
+    `;
+    const anomParams = [servicoId];
+    if (req.user.perfil === "funcionario") {
+      anomaliasQuery += ` AND ts.funcionario_id = $2`;
+      anomParams.push(req.user.id);
+    }
+    anomaliasQuery += ` ORDER BY a.data_hora DESC`;
+    const anomalias = await db.query(anomaliasQuery, anomParams);
 
-    // Calcular datas reais do serviço (a partir das colunas reais das tarefas)
+    // Datas reais do serviço (mínimo/máximo das colunas reais de todas as tarefas)
     const datasReais = await db.query(
       `SELECT MIN(data_hora_inicio_real) as inicio_real, MAX(data_hora_fim_real) as fim_real
        FROM tarefa_servico
@@ -1318,45 +1332,47 @@ router.get(
     }
 
     try {
-      // Primeiro: tentar buscar serviço em execução (onde o funcionário tem tarefas e o serviço está "em execução")
+      // Função auxiliar para obter o nome do primeiro serviço parametrizado do pedido
+      const getNomeServico = async (pedidoId) => {
+        const result = await db.query(
+          `SELECT sp.nome
+         FROM pedido_servico ps
+         JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
+         WHERE ps.pedido_id = $1
+         LIMIT 1`,
+          [pedidoId],
+        );
+        return result.rows[0]?.nome || "Serviço";
+      };
+
+      // Primeiro: tentar buscar serviço em execução onde o funcionário tem tarefas não concluídas
       let result = await db.query(
-        `SELECT DISTINCT ON (s.id)
-          s.id,
-          s.data_inicio_prevista as data,
-          s.estado,
-          c.nome as cliente_nome,
-          sp.nome as servico_nome
+        `SELECT s.id, s.data_inicio_prevista, s.estado, s.pedido_id,
+              c.nome as cliente_nome
        FROM servico s
        JOIN pedido p ON s.pedido_id = p.id
        JOIN cliente c ON p.cliente_id = c.id
        JOIN tarefa_servico ts ON s.id = ts.servico_id
-       JOIN pedido_servico ps ON p.id = ps.pedido_id
-       JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
        WHERE ts.funcionario_id = $1
          AND s.estado = 'em execução'
-       ORDER BY s.id, ps.id
+         AND ts.data_hora_fim_real IS NULL
        LIMIT 1`,
         [req.user.id],
       );
 
-      // Se não houver em execução, buscar agendado mais antigo
+      // Se não houver serviço em execução, buscar agendado mais antigo onde o funcionário tem tarefas não concluídas
       if (result.rows.length === 0) {
         result = await db.query(
-          `SELECT DISTINCT ON (s.id)
-            s.id,
-            s.data_inicio_prevista as data,
-            s.estado,
-            c.nome as cliente_nome,
-            sp.nome as servico_nome
+          `SELECT s.id, s.data_inicio_prevista, s.estado, s.pedido_id,
+                c.nome as cliente_nome
          FROM servico s
          JOIN pedido p ON s.pedido_id = p.id
          JOIN cliente c ON p.cliente_id = c.id
          JOIN tarefa_servico ts ON s.id = ts.servico_id
-         JOIN pedido_servico ps ON p.id = ps.pedido_id
-         JOIN servico_parametrizado sp ON ps.servico_parametrizado_id = sp.id
          WHERE ts.funcionario_id = $1
            AND s.estado = 'agendado'
-         ORDER BY s.data_inicio_prevista ASC, s.id, ps.id
+           AND ts.data_hora_fim_real IS NULL
+         ORDER BY s.data_inicio_prevista ASC
          LIMIT 1`,
           [req.user.id],
         );
@@ -1366,12 +1382,15 @@ router.get(
         return res.json(null);
       }
 
+      const row = result.rows[0];
+      const servicoNome = await getNomeServico(row.pedido_id);
+
       res.json({
-        id: result.rows[0].id,
-        nome: result.rows[0].servico_nome,
-        data: result.rows[0].data,
-        cliente: result.rows[0].cliente_nome,
-        estado: result.rows[0].estado,
+        id: row.id,
+        nome: servicoNome,
+        data: row.data_inicio_prevista,
+        cliente: row.cliente_nome,
+        estado: row.estado,
       });
     } catch (err) {
       console.error(err);
@@ -1390,154 +1409,96 @@ router.get(
     }
 
     try {
-      // Primeiro: tentar buscar serviço em execução (com tarefas do funcionário)
-      let result = await db.query(
-        `SELECT DISTINCT ON (s.id)
-          s.id,
-          s.data_inicio_prevista,
-          s.estado,
-          p.localizacao,
-          c.id as cliente_id,
-          c.nome as cliente_nome,
-          c.email as cliente_email,
-          c.telefone as cliente_telefone,
-          COALESCE(
-            (SELECT json_agg(
-               json_build_object(
-                 'id', ts.id,
-                 'descricao', ts.descricao,
-                 'horas_previstas', ts.horas_previstas,
-                 'funcionario_id', ts.funcionario_id,
-                 'equipamento_id', ts.equipamento_id,
-                 'data_hora_inicio', ts.data_hora_inicio,
-                 'data_hora_fim', ts.data_hora_fim,
-                 'foto_antes_url', ts.foto_antes_url,
-                 'foto_depois_url', ts.foto_depois_url
-               )
-             )
-             FROM tarefa_servico ts
-             WHERE ts.servico_id = s.id
-            ), '[]'::json
-          ) as tarefas,
-          COALESCE(
-            (SELECT json_agg(
-               json_build_object(
-                 'id', e.id,
-                 'nome', e.nome,
-                 'unidade', e.unidade
-               )
-             )
-             FROM (
-               SELECT DISTINCT c.id, c.nome, c.unidade
-               FROM tarefa_consumivel tc
-               JOIN consumivel c ON tc.consumivel_id = c.id
-               JOIN tarefa_servico ts ON tc.tarefa_servico_id = ts.id
-               WHERE ts.servico_id = s.id
-             ) e
-            ), '[]'::json
-          ) as consumiveis_disponiveis
+      // Primeiro: tentar buscar serviço em execução onde o funcionário tem tarefas não concluídas
+      let servicoRow = await db.query(
+        `SELECT DISTINCT s.id, s.data_inicio_prevista, s.estado,
+              p.localizacao, c.id as cliente_id, c.nome as cliente_nome,
+              c.email as cliente_email, c.telefone as cliente_telefone
        FROM servico s
        JOIN pedido p ON s.pedido_id = p.id
        JOIN cliente c ON p.cliente_id = c.id
        JOIN tarefa_servico ts ON s.id = ts.servico_id
        WHERE ts.funcionario_id = $1
          AND s.estado = 'em execução'
-       ORDER BY s.id, ts.id
+         AND ts.data_hora_fim_real IS NULL
        LIMIT 1`,
         [req.user.id],
       );
 
-      // Se não houver em execução, buscar serviço agendado mais antigo
-      if (result.rows.length === 0) {
-        result = await db.query(
-          `SELECT DISTINCT ON (s.id)
-            s.id,
-            s.data_inicio_prevista,
-            s.estado,
-            p.localizacao,
-            c.id as cliente_id,
-            c.nome as cliente_nome,
-            c.email as cliente_email,
-            c.telefone as cliente_telefone,
-            COALESCE(
-              (SELECT json_agg(
-                 json_build_object(
-                   'id', ts.id,
-                   'descricao', ts.descricao,
-                   'horas_previstas', ts.horas_previstas,
-                   'funcionario_id', ts.funcionario_id,
-                   'equipamento_id', ts.equipamento_id,
-                   'data_hora_inicio', ts.data_hora_inicio,
-                   'data_hora_fim', ts.data_hora_fim,
-                   'foto_antes_url', ts.foto_antes_url,
-                   'foto_depois_url', ts.foto_depois_url
-                 )
-               )
-               FROM tarefa_servico ts
-               WHERE ts.servico_id = s.id
-              ), '[]'::json
-            ) as tarefas,
-            COALESCE(
-              (SELECT json_agg(
-                 json_build_object(
-                   'id', e.id,
-                   'nome', e.nome,
-                   'unidade', e.unidade
-                 )
-               )
-               FROM (
-                 SELECT DISTINCT c.id, c.nome, c.unidade
-                 FROM tarefa_consumivel tc
-                 JOIN consumivel c ON tc.consumivel_id = c.id
-                 JOIN tarefa_servico ts ON tc.tarefa_servico_id = ts.id
-                 WHERE ts.servico_id = s.id
-               ) e
-              ), '[]'::json
-            ) as consumiveis_disponiveis
+      // Se não houver em execução, buscar agendado mais antigo onde o funcionário tem tarefas não concluídas
+      if (servicoRow.rows.length === 0) {
+        servicoRow = await db.query(
+          `SELECT DISTINCT s.id, s.data_inicio_prevista, s.estado,
+                p.localizacao, c.id as cliente_id, c.nome as cliente_nome,
+                c.email as cliente_email, c.telefone as cliente_telefone
          FROM servico s
          JOIN pedido p ON s.pedido_id = p.id
          JOIN cliente c ON p.cliente_id = c.id
          JOIN tarefa_servico ts ON s.id = ts.servico_id
          WHERE ts.funcionario_id = $1
            AND s.estado = 'agendado'
-         ORDER BY s.data_inicio_prevista ASC, s.id, ts.id
+           AND ts.data_hora_fim_real IS NULL
+         ORDER BY s.data_inicio_prevista ASC
          LIMIT 1`,
           [req.user.id],
         );
       }
 
-      if (result.rows.length === 0) {
+      if (servicoRow.rows.length === 0) {
         return res.json(null);
       }
 
-      // Ajustar a resposta para remover a chave "consumiveis_disponiveis" e colocar no formato antigo? O frontend espera "equipamentos" e "consumiveis"?
-      // Por simplicidade, devolve-se o objeto como está, mas o frontend terá de ser adaptado.
-      // Se quiser manter o mesmo formato (equipamentos e consumiveis), pode transformar.
-      const row = result.rows[0];
-      // Extrair equipamentos distintos das tarefas (se existirem)
-      const equipamentosSet = new Set();
-      const equipamentos = [];
-      for (const tarefa of row.tarefas) {
-        if (
-          tarefa.equipamento_id &&
-          !equipamentosSet.has(tarefa.equipamento_id)
-        ) {
-          equipamentosSet.add(tarefa.equipamento_id);
-          // Buscar nome do equipamento (opcional, pode ser feito numa segunda consulta)
-          // Para simplificar, aqui não trazemos o nome; pode adicionar se necessário.
-          equipamentos.push({
-            id: tarefa.equipamento_id,
-            nome: "Equipamento",
-            horas_utilizadas: null,
-          });
-        }
-      }
-      // Se preferir manter o campo "equipamentos" e "consumiveis" no formato antigo, faça:
-      row.equipamentos = equipamentos;
-      row.consumiveis = row.consumiveis_disponiveis;
-      delete row.consumiveis_disponiveis;
+      const servico = servicoRow.rows[0];
+      const servicoId = servico.id;
 
-      res.json(row);
+      // Buscar apenas as tarefas do funcionário para este serviço
+      const tarefasRes = await db.query(
+        `SELECT id, descricao, horas_previstas,
+              funcionario_id, equipamento_id,
+              data_hora_inicio_prevista as data_hora_inicio,
+              data_hora_fim_prevista as data_hora_fim,
+              foto_antes_url, foto_depois_url
+       FROM tarefa_servico
+       WHERE servico_id = $1 AND funcionario_id = $2
+       ORDER BY data_hora_inicio_prevista`,
+        [servicoId, req.user.id],
+      );
+
+      // Buscar equipamentos distintos usados nas tarefas do funcionário
+      const equipamentosRes = await db.query(
+        `SELECT DISTINCT e.id, e.nome
+       FROM tarefa_servico ts
+       JOIN equipamento e ON ts.equipamento_id = e.id
+       WHERE ts.servico_id = $1 AND ts.funcionario_id = $2 AND ts.equipamento_id IS NOT NULL`,
+        [servicoId, req.user.id],
+      );
+
+      // Buscar consumíveis distintos planeados para as tarefas do funcionário (incluindo quantidade_prevista)
+      const consumiveisRes = await db.query(
+        `SELECT DISTINCT c.id, c.nome, c.unidade, tc.quantidade_prevista
+       FROM tarefa_consumivel tc
+       JOIN tarefa_servico ts ON tc.tarefa_servico_id = ts.id
+       JOIN consumivel c ON tc.consumivel_id = c.id
+       WHERE ts.servico_id = $1 AND ts.funcionario_id = $2`,
+        [servicoId, req.user.id],
+      );
+
+      // Montar resposta no formato esperado pelo frontend
+      const response = {
+        id: servico.id,
+        data_inicio_prevista: servico.data_inicio_prevista,
+        estado: servico.estado,
+        localizacao: servico.localizacao,
+        cliente_id: servico.cliente_id,
+        cliente_nome: servico.cliente_nome,
+        cliente_email: servico.cliente_email,
+        cliente_telefone: servico.cliente_telefone,
+        tarefas: tarefasRes.rows,
+        equipamentos: equipamentosRes.rows,
+        consumiveis: consumiveisRes.rows,
+      };
+
+      res.json(response);
     } catch (err) {
       console.error(err);
       res.status(500).json({ erro: "Erro ao buscar próximo serviço" });
@@ -1561,7 +1522,10 @@ router.get("/funcionario/agendados", authenticateToken, async (req, res) => {
       [req.user.id],
     );
 
-    res.json({ total: parseInt(result.rows[0].total) });
+    const total = result.rows[0]?.total
+      ? parseInt(result.rows[0].total, 10)
+      : 0;
+    res.json({ total });
   } catch (err) {
     console.error(err);
     res.status(500).json({ erro: "Erro ao buscar total de serviços" });
