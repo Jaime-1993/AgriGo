@@ -190,7 +190,6 @@ function AdminAgendarServico() {
     let temErroFrontend = false;
     const novosErrosFrontend = {};
 
-    // Função auxiliar para verificar sobreposição de horários (formato "HH:MM")
     const sobrepoe = (inicio1, fim1, inicio2, fim2) => {
       const toMinutes = (time) => {
         const [h, m] = time.split(":").map(Number);
@@ -207,7 +206,6 @@ function AdminAgendarServico() {
       const tarefa = tarefasData[i];
       const erros = [];
 
-      // Validações básicas
       if (!tarefa.data) {
         erros.push("Data é obrigatória");
       } else {
@@ -231,7 +229,6 @@ function AdminAgendarServico() {
         erros.push("Funcionário é obrigatório");
       }
 
-      // Validar sobreposição de horário para o mesmo funcionário
       if (
         tarefa.data &&
         tarefa.horaInicio &&
@@ -264,7 +261,6 @@ function AdminAgendarServico() {
         }
       }
 
-      // Validar sobreposição de horário para o mesmo equipamento (se existir)
       if (
         tarefa.equipamento_id &&
         tarefa.data &&
@@ -333,7 +329,6 @@ function AdminAgendarServico() {
     const dataInicioPrevista = datas.reduce((a, b) => (a < b ? a : b));
     const dataFimPrevista = datas.reduce((a, b) => (a > b ? a : b));
 
-    // Construir payload com data_hora_inicio e data_hora_fim
     const payload = {
       pedidoId,
       dataInicioPrevista,
@@ -343,6 +338,7 @@ function AdminAgendarServico() {
         const dataHoraFim = `${t.data}T${t.horaFim}:00`;
         return {
           tarefa_parametrizada_id: t.tarefa_id,
+          descricao: t.nome, // <--- CORREÇÃO: adiciona o nome da tarefa
           data_hora_inicio: dataHoraInicio,
           data_hora_fim: dataHoraFim,
           funcionario_id: t.funcionario_id,
@@ -356,7 +352,6 @@ function AdminAgendarServico() {
       }),
     };
 
-    // VALIDAR NO BACKEND ANTES DE ABRIR O MODAL
     try {
       await api.post("/api/servicos/validar-agendamento", payload);
       setModalResumo({
@@ -367,7 +362,6 @@ function AdminAgendarServico() {
     } catch (err) {
       const erroData = err.response?.data;
 
-      // Funções auxiliares para formatar mensagens
       const formatarDataHora = (iso) => {
         if (!iso || typeof iso !== "string") return iso;
         const partes = iso.split("T");
@@ -379,17 +373,14 @@ function AdminAgendarServico() {
 
       const formatarMensagem = (msg) => {
         let novaMsg = msg;
-        // Substituir "Funcionário ID X" por "Funcionário Nome"
         novaMsg = novaMsg.replace(/Funcionário ID (\d+)/gi, (match, id) => {
           const func = funcionarios.find((f) => f.id === parseInt(id));
           return func ? `Funcionário ${func.nome}` : match;
         });
-        // Substituir "Equipamento ID X" por "Equipamento Nome"
         novaMsg = novaMsg.replace(/Equipamento ID (\d+)/gi, (match, id) => {
           const eq = equipamentos.find((e) => e.id === parseInt(id));
           return eq ? `Equipamento ${eq.nome}` : match;
         });
-        // Substituir datas/horas ISO por formato legível
         novaMsg = novaMsg.replace(
           /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/g,
           (iso) => formatarDataHora(iso),
@@ -401,9 +392,7 @@ function AdminAgendarServico() {
         const novosErros = {};
         for (const item of erroData.erros) {
           if (item.tarefa_id) {
-            if (!novosErros[item.tarefa_id]) {
-              novosErros[item.tarefa_id] = [];
-            }
+            if (!novosErros[item.tarefa_id]) novosErros[item.tarefa_id] = [];
             novosErros[item.tarefa_id].push(formatarMensagem(item.erro));
           }
         }
@@ -996,7 +985,6 @@ function AdminAgendarServico() {
           <div className="bg-white rounded-xl max-w-3xl w-full p-6 max-h-[90vh] overflow-auto">
             <h3 className="text-xl font-bold mb-4">Confirmar Agendamento</h3>
 
-            {/* Dados do pedido */}
             {(() => {
               const pedido = pedidos.find((p) => p.id === modalResumo.pedidoId);
               if (!pedido) return null;
@@ -1021,6 +1009,13 @@ function AdminAgendarServico() {
                       <span className="font-semibold">Telefone:</span>{" "}
                       {pedido.cliente_telefone}
                     </p>
+                    {/* Observações do pedido (inclui serviço personalizado) */}
+                    {pedido.observacoes && (
+                      <p>
+                        <span className="font-semibold">Observações:</span>{" "}
+                        {pedido.observacoes}
+                      </p>
+                    )}
                   </div>
 
                   <h4 className="font-semibold text-gray-800 mb-2">Tarefas</h4>
@@ -1037,7 +1032,6 @@ function AdminAgendarServico() {
                       const equipamento = equipamentos.find(
                         (e) => e.id === parseInt(tarefa.equipamento_id),
                       );
-                      // Extrair data e hora dos campos data_hora_inicio e data_hora_fim
                       const dataInicio = new Date(tarefa.data_hora_inicio);
                       const dataFim = new Date(tarefa.data_hora_fim);
                       const dataStr = dataInicio.toLocaleDateString("pt-PT");
