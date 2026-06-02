@@ -246,98 +246,80 @@ function ConsultarPedidos() {
     }
 
     if (servico && servico.data_inicio_real) {
-      // Tentar obter a primeira hora a partir de diferentes estruturas
-      let primeiraHora = null;
-      if (tarefas && tarefas.length > 0) {
-        for (const tarefa of tarefas) {
-          // Caso 1: hora_inicio diretamente na tarefa
-          if (tarefa.hora_inicio) {
-            const hora = tarefa.hora_inicio;
-            if (!primeiraHora || hora < primeiraHora) {
-              primeiraHora = hora;
-            }
-          }
-          // Caso 2: hora dentro de registo_tarefa
-          if (tarefa.registo_tarefa && tarefa.registo_tarefa.hora_inicio) {
-            const hora = tarefa.registo_tarefa.hora_inicio;
-            if (!primeiraHora || hora < primeiraHora) {
-              primeiraHora = hora;
-            }
-          }
-          // Caso 3: hora dentro das fotos
-          if (tarefa.fotos && tarefa.fotos.length > 0) {
-            for (const foto of tarefa.fotos) {
-              if (foto.tipo === "antes" && foto.hora) {
-                const hora = foto.hora;
-                if (!primeiraHora || hora < primeiraHora) {
-                  primeiraHora = hora;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      const dataInicioComHora = primeiraHora
-        ? servico.data_inicio_real + " " + primeiraHora
-        : servico.data_inicio_real;
-
       eventos.push({
         estado: "Em execução",
-        data: dataInicioComHora,
+        data: servico.data_inicio_real,
         descricao: "Trabalho iniciado",
       });
 
       if (tarefas && tarefas.length > 0) {
         tarefas.forEach((tarefa) => {
-          if (tarefa.fotos && tarefa.fotos.length > 0) {
-            eventos.push({
-              estado: "Tarefa",
-              data: null,
-              descricao: tarefa.descricao,
-              tarefaId: tarefa.id,
-              fotos: tarefa.fotos,
-            });
+          let fotos = [];
+
+          // Se o backend já fornecer um array 'fotos', usá-lo diretamente
+          if (
+            tarefa.fotos &&
+            Array.isArray(tarefa.fotos) &&
+            tarefa.fotos.length > 0
+          ) {
+            fotos = tarefa.fotos.map((foto) => ({
+              tipo: foto.tipo,
+              url: foto.url,
+              data: foto.data_hora ? foto.data_hora.split("T")[0] : null,
+              hora: foto.data_hora
+                ? foto.data_hora.split("T")[1].slice(0, 5)
+                : null,
+            }));
+          } else {
+            // Fallback: construir a partir dos campos individuais
+            if (tarefa.foto_antes_url) {
+              let data = null,
+                hora = null;
+              if (tarefa.data_hora_inicio) {
+                const [dataPart, horaPart] = tarefa.data_hora_inicio.split("T");
+                data = dataPart;
+                hora = horaPart.slice(0, 5);
+              }
+              fotos.push({
+                tipo: "antes",
+                url: tarefa.foto_antes_url,
+                data: data,
+                hora: hora,
+              });
+            }
+            if (tarefa.foto_depois_url) {
+              let data = null,
+                hora = null;
+              if (tarefa.data_hora_fim) {
+                const [dataPart, horaPart] = tarefa.data_hora_fim.split("T");
+                data = dataPart;
+                hora = horaPart.slice(0, 5);
+              }
+              fotos.push({
+                tipo: "depois",
+                url: tarefa.foto_depois_url,
+                data: data,
+                hora: hora,
+              });
+            }
           }
+
+          // ADICIONA A TAREFA SEMPRE (mesmo que fotos esteja vazio)
+          eventos.push({
+            estado: "Tarefa",
+            data: null,
+            descricao: tarefa.descricao,
+            tarefaId: tarefa.id,
+            fotos: fotos,
+          });
         });
       }
     }
 
-    if (servico && servico.estado === "concluído") {
-      let ultimaHora = null;
-      if (tarefas && tarefas.length > 0) {
-        for (const tarefa of tarefas) {
-          if (tarefa.hora_fim) {
-            const hora = tarefa.hora_fim;
-            if (!ultimaHora || hora > ultimaHora) {
-              ultimaHora = hora;
-            }
-          }
-          if (tarefa.registo_tarefa && tarefa.registo_tarefa.hora_fim) {
-            const hora = tarefa.registo_tarefa.hora_fim;
-            if (!ultimaHora || hora > ultimaHora) {
-              ultimaHora = hora;
-            }
-          }
-          if (tarefa.fotos && tarefa.fotos.length > 0) {
-            for (const foto of tarefa.fotos) {
-              if (foto.tipo === "depois" && foto.hora) {
-                const hora = foto.hora;
-                if (!ultimaHora || hora > ultimaHora) {
-                  ultimaHora = hora;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      const dataFim = servico.data_fim_real || servico.data_fim_prevista;
-      const dataFimComHora = ultimaHora ? dataFim + " " + ultimaHora : dataFim;
-
+    if (servico && servico.estado === "concluído" && servico.data_fim_real) {
       eventos.push({
         estado: "Concluído",
-        data: dataFimComHora,
+        data: servico.data_fim_real,
         descricao: "Serviço concluído",
       });
     }

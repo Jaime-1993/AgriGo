@@ -1102,7 +1102,7 @@ router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Obter o serviço (sem data_inicio_real/fim_real)
+    // Obter o serviço
     const servicoRes = await db.query(
       `SELECT s.id, s.pedido_id, s.data_inicio_prevista, s.data_fim_prevista, s.estado
        FROM servico s WHERE s.pedido_id = $1`,
@@ -1115,14 +1115,14 @@ router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
     }
     const servico = servicoRes.rows[0];
 
-    // Obter as tarefas com fotos e horários
+    // Obter as tarefas com fotos e horários REAIS
     const tarefasRes = await db.query(
       `SELECT
         ts.id,
         ts.descricao,
         ts.horas_previstas,
-        ts.data_hora_inicio,
-        ts.data_hora_fim,
+        ts.data_hora_inicio_real,
+        ts.data_hora_fim_real,
         ts.foto_antes_url,
         ts.foto_depois_url
       FROM tarefa_servico ts
@@ -1136,41 +1136,42 @@ router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
       id: row.id,
       descricao: row.descricao,
       horas_previstas: parseFloat(row.horas_previstas),
-      data_hora_inicio: row.data_hora_inicio,
-      data_hora_fim: row.data_hora_fim,
+      data_hora_inicio: row.data_hora_inicio_real,
+      data_hora_fim: row.data_hora_fim_real,
       fotos: [
         row.foto_antes_url
           ? {
               tipo: "antes",
               url: row.foto_antes_url,
-              data_hora: row.data_hora_inicio,
+              data_hora: row.data_hora_inicio_real,
             }
           : null,
         row.foto_depois_url
           ? {
               tipo: "depois",
               url: row.foto_depois_url,
-              data_hora: row.data_hora_fim,
+              data_hora: row.data_hora_fim_real,
             }
           : null,
       ].filter((f) => f !== null),
     }));
 
-    // Calcular datas reais do serviço (mínimo e máximo das tarefas)
+    // Calcular datas reais do serviço a partir das tarefas (usando os timestamps reais)
     let data_inicio_real = null,
       data_fim_real = null;
     if (tarefas.length > 0) {
-      const datas = tarefas.filter(
+      const tarefasComReais = tarefas.filter(
         (t) => t.data_hora_inicio && t.data_hora_fim,
       );
-      if (datas.length > 0) {
-        data_inicio_real = datas.reduce(
+      if (tarefasComReais.length > 0) {
+        data_inicio_real = tarefasComReais.reduce(
           (min, t) =>
-            !min || t.data_hora_inicio < min ? t.data_hora_inicio : min,
+            min === null || t.data_hora_inicio < min ? t.data_hora_inicio : min,
           null,
         );
-        data_fim_real = datas.reduce(
-          (max, t) => (!max || t.data_hora_fim > max ? t.data_hora_fim : max),
+        data_fim_real = tarefasComReais.reduce(
+          (max, t) =>
+            max === null || t.data_hora_fim > max ? t.data_hora_fim : max,
           null,
         );
       }
