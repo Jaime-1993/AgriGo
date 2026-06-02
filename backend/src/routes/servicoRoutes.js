@@ -1114,7 +1114,7 @@ router.put("/:id/concluir", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/servicos/pedido/:pedidoId - obtém serviço com tarefas e fotos (v2.0)
+// GET /api/servicos/pedido/:pedidoId - obtém serviço com tarefas, fotos e anomalias (v2.0)
 router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
   const pedidoId = parseInt(req.params.pedidoId);
   if (isNaN(pedidoId)) return res.status(400).json({ erro: "ID inválido" });
@@ -1144,7 +1144,7 @@ router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
     }
     const servico = servicoRes.rows[0];
 
-    // Obter as tarefas com fotos e horários REAIS
+    // Obter as tarefas com fotos, horários REAIS e anomalias
     const tarefasRes = await db.query(
       `SELECT
         ts.id,
@@ -1153,7 +1153,19 @@ router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
         ts.data_hora_inicio_real,
         ts.data_hora_fim_real,
         ts.foto_antes_url,
-        ts.foto_depois_url
+        ts.foto_depois_url,
+        COALESCE(
+          (SELECT json_agg(
+             json_build_object(
+               'justificacao', a.justificacao,
+               'data_hora', a.data_hora,
+               'foto_url', a.foto_url
+             )
+           )
+           FROM anomalia a
+           WHERE a.tarefa_servico_id = ts.id
+          ), '[]'::json
+        ) AS anomalias
       FROM tarefa_servico ts
       WHERE ts.servico_id = $1
       ORDER BY ts.id`,
@@ -1183,6 +1195,7 @@ router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
             }
           : null,
       ].filter((f) => f !== null),
+      anomalias: row.anomalias, // array de objetos (pode ser vazio)
     }));
 
     // Calcular datas reais do serviço a partir das tarefas (usando os timestamps reais)

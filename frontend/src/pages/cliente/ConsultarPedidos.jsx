@@ -45,6 +45,11 @@ function ConsultarPedidos() {
     open: false,
     pedidoId: null,
   });
+  const [modalAnomalias, setModalAnomalias] = useState({
+    open: false,
+    titulo: "",
+    anomalias: [], // array de { justificacao, data_hora, foto_url }
+  });
 
   const abrirVerAvaliacao = (avaliacao) => {
     setModalVerAvaliacao({ open: true, avaliacao });
@@ -311,6 +316,7 @@ function ConsultarPedidos() {
             descricao: tarefa.descricao,
             tarefaId: tarefa.id,
             fotos: fotos,
+            anomalias: tarefa.anomalias || [], // <- anomalias adicionadas
           });
         });
       }
@@ -427,6 +433,14 @@ function ConsultarPedidos() {
       console.error(err);
       showToast(err.response?.data?.erro || "Erro ao cancelar pedido", "error");
     }
+  };
+
+  const abrirModalAnomalias = (tarefaNome, anomalias) => {
+    setModalAnomalias({
+      open: true,
+      titulo: `Anomalias da tarefa: ${tarefaNome}`,
+      anomalias,
+    });
   };
 
   return (
@@ -697,21 +711,39 @@ function ConsultarPedidos() {
                                                   Ver orçamento
                                                 </button>
                                               )}
-                                            {ev.estado === "Tarefa" &&
-                                              ev.fotos &&
-                                              ev.fotos.length > 0 && (
-                                                <button
-                                                  onClick={() =>
-                                                    abrirModalFotos({
-                                                      descricao: ev.descricao,
-                                                      fotos: ev.fotos,
-                                                    })
-                                                  }
-                                                  className="mt-1 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
-                                                >
-                                                  Ver fotos
-                                                </button>
-                                              )}
+                                            {ev.estado === "Tarefa" && (
+                                              <div className="flex gap-2 mt-1">
+                                                {ev.fotos &&
+                                                  ev.fotos.length > 0 && (
+                                                    <button
+                                                      onClick={() =>
+                                                        abrirModalFotos({
+                                                          descricao:
+                                                            ev.descricao,
+                                                          fotos: ev.fotos,
+                                                        })
+                                                      }
+                                                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                    >
+                                                      Ver fotos
+                                                    </button>
+                                                  )}
+                                                {ev.anomalias &&
+                                                  ev.anomalias.length > 0 && (
+                                                    <button
+                                                      onClick={() =>
+                                                        abrirModalAnomalias(
+                                                          ev.descricao,
+                                                          ev.anomalias,
+                                                        )
+                                                      }
+                                                      className="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1 rounded"
+                                                    >
+                                                      Anomalias
+                                                    </button>
+                                                  )}
+                                              </div>
+                                            )}
                                           </div>
                                         </div>
                                       ))}
@@ -773,17 +805,17 @@ function ConsultarPedidos() {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {modalFotos.fotos.map((foto, idx) => (
-                    <div key={idx} className="text-center">
+                    <div key={idx} className="flex flex-col items-center">
                       <img
                         src={foto.url}
                         alt={foto.tipo}
-                        className="max-w-full max-h-64 object-contain border rounded"
+                        className="max-w-full max-h-64 object-contain border rounded mx-auto"
                       />
                       <p className="text-xs text-gray-500 mt-1 capitalize">
                         {foto.tipo}
                       </p>
                       {foto.data && (
-                        <p className="text-xs text-gray-400">
+                        <p className="text-xs text-gray-400 text-center">
                           {new Date(foto.data).toLocaleDateString("pt-PT")}
                           {foto.hora && ` às ${foto.hora.slice(0, 5)}`}
                         </p>
@@ -1048,6 +1080,59 @@ function ConsultarPedidos() {
                 className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
               >
                 Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de anomalias */}
+      {modalAnomalias.open && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 max-h-[90vh] overflow-auto">
+            <h3 className="text-xl font-bold mb-4 text-center">
+              {modalAnomalias.titulo}
+            </h3>
+            <div className="space-y-4">
+              {modalAnomalias.anomalias.length === 0 ? (
+                <p className="text-gray-500 text-center">
+                  Não há anomalias registadas.
+                </p>
+              ) : (
+                modalAnomalias.anomalias.map((anomalia, idx) => (
+                  <div
+                    key={idx}
+                    className="border border-red-200 rounded-lg p-3 bg-red-50"
+                  >
+                    <p className="text-sm font-medium text-red-800">
+                      {anomalia.justificacao}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {new Date(anomalia.data_hora).toLocaleString("pt-PT")}
+                    </p>
+                    <div className="mt-2 flex justify-center">
+                      {anomalia.foto_url ? (
+                        <img
+                          src={anomalia.foto_url}
+                          alt="Foto da anomalia"
+                          className="max-w-full max-h-64 object-contain border rounded"
+                        />
+                      ) : (
+                        <p className="text-xs text-gray-400 italic">Sem foto</p>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex justify-end mt-4">
+              <button
+                onClick={() =>
+                  setModalAnomalias({ open: false, titulo: "", anomalias: [] })
+                }
+                className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300"
+              >
+                Fechar
               </button>
             </div>
           </div>
