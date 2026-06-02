@@ -774,31 +774,55 @@ router.post("/movimentos-stock", async (req, res) => {
 });
 
 // GET /api/admin/movimentos-stock/consumivel/:consumivelId - listar movimentos (entradas e saídas)
-router.get("/movimentos-stock/consumivel/:consumivelId", async (req, res) => {
-  const consumivelId = parseInt(req.params.consumivelId);
-  if (isNaN(consumivelId)) {
-    return res.status(400).json({ erro: "ID inválido" });
-  }
-  try {
-    // Verificar se o consumível existe
-    const check = await db.query("SELECT id FROM consumivel WHERE id = $1", [
-      consumivelId,
-    ]);
-    if (check.rows.length === 0) {
-      return res.status(404).json({ erro: "Consumível não encontrado" });
+router.get(
+  "/movimentos-stock/consumivel/:consumivelId",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "administrador") {
+      return res.status(403).json({ erro: "Apenas administradores" });
     }
-    const result = await db.query(
-      `SELECT * FROM movimento_stock
-       WHERE consumivel_id = $1
-       ORDER BY data_hora DESC`,
-      [consumivelId],
-    );
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ erro: "Erro ao listar movimentos" });
-  }
-});
+
+    const consumivelId = parseInt(req.params.consumivelId);
+    if (isNaN(consumivelId)) {
+      return res.status(400).json({ erro: "ID inválido" });
+    }
+
+    try {
+      // Verificar se o consumível existe
+      const check = await db.query("SELECT id FROM consumivel WHERE id = $1", [
+        consumivelId,
+      ]);
+      if (check.rows.length === 0) {
+        return res.status(404).json({ erro: "Consumível não encontrado" });
+      }
+
+      const result = await db.query(
+        `SELECT 
+         ms.id,
+         ms.tipo,
+         ms.quantidade,
+         ms.custo_unitario,
+         ms.data_hora,
+         CASE 
+           WHEN ms.tipo = 'saída' AND s.id IS NOT NULL 
+           THEN 'Consumo no Serviço #' || s.id
+           ELSE ms.observacao
+         END AS observacao
+       FROM movimento_stock ms
+       LEFT JOIN tarefa_servico ts ON ms.tarefa_servico_id = ts.id
+       LEFT JOIN servico s ON ts.servico_id = s.id
+       WHERE ms.consumivel_id = $1
+       ORDER BY ms.data_hora DESC`,
+        [consumivelId],
+      );
+
+      res.json(result.rows);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao listar movimentos" });
+    }
+  },
+);
 
 // 3.2.12.4. CRUD itens de avaliação (admin)
 // GET /api/admin/itens-avaliacao - listar
