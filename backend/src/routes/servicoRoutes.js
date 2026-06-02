@@ -969,12 +969,18 @@ router.get("/", authenticateToken, async (req, res) => {
     SELECT s.id, s.pedido_id, s.data_inicio_prevista, s.data_fim_prevista, s.estado,
            p.cliente_id,
            c.nome as cliente_nome,
-           MIN(ts.data_hora_inicio_real) as data_inicio_real,
-           MAX(ts.data_hora_fim_real) as data_fim_real
+           sub.data_inicio_real,
+           sub.data_fim_real
     FROM servico s
     JOIN pedido p ON s.pedido_id = p.id
     JOIN cliente c ON p.cliente_id = c.id
-    LEFT JOIN tarefa_servico ts ON s.id = ts.servico_id
+    LEFT JOIN (
+      SELECT servico_id,
+             MIN(data_hora_inicio_real) as data_inicio_real,
+             MAX(data_hora_fim_real) as data_fim_real
+      FROM tarefa_servico
+      GROUP BY servico_id
+    ) sub ON s.id = sub.servico_id
     WHERE 1=1
   `;
   const params = [];
@@ -997,16 +1003,15 @@ router.get("/", authenticateToken, async (req, res) => {
     params.push(clienteId);
   }
   if (dataInicioReal) {
-    query += ` AND MAX(ts.data_hora_fim_real) >= $${idx++}`;
+    query += ` AND sub.data_fim_real::DATE >= $${idx++}`;
     params.push(dataInicioReal);
   }
   if (dataFimReal) {
-    query += ` AND MAX(ts.data_hora_fim_real) <= $${idx++}`;
+    query += ` AND sub.data_fim_real::DATE <= $${idx++}`;
     params.push(dataFimReal);
   }
 
-  query += ` GROUP BY s.id, s.pedido_id, s.data_inicio_prevista, s.data_fim_prevista, s.estado, p.cliente_id, c.nome
-             ORDER BY data_fim_real DESC NULLS LAST, s.id DESC`;
+  query += ` ORDER BY sub.data_fim_real DESC NULLS LAST, s.id DESC`;
 
   try {
     const result = await db.query(query, params);
