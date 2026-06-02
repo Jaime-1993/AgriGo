@@ -39,6 +39,7 @@ function ConsultarPedidos() {
     open: false,
     orcamento: null,
     pedidoId: null,
+    observacoes: "",
   });
   const [toast, setToast] = useState({ message: "", type: "" });
   const [modalDesistir, setModalDesistir] = useState({
@@ -63,8 +64,8 @@ function ConsultarPedidos() {
     });
   };
 
-  const abrirModalOrcamento = (orcamento, pedidoId) => {
-    setModalOrcamento({ open: true, orcamento, pedidoId });
+  const abrirModalOrcamento = (orcamento, pedidoId, observacoes) => {
+    setModalOrcamento({ open: true, orcamento, pedidoId, observacoes });
   };
 
   const acaoOrcamento = async (versaoId, acao, pedidoId) => {
@@ -619,6 +620,7 @@ function ConsultarPedidos() {
                                               abrirModalOrcamento(
                                                 orcamento,
                                                 pedido.id,
+                                                pedido.observacoes,
                                               )
                                             }
                                             className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm"
@@ -988,29 +990,41 @@ function ConsultarPedidos() {
                   </div>
                 );
               })}
-              <div className="text-lg font-bold text-right pt-2">
-                Total:{" "}
-                {modalOrcamento.orcamento?.itens
-                  .reduce((acc, i) => acc + i.quantidade * i.preco_unitario, 0)
-                  .toFixed(2)}{" "}
-                €
-              </div>
-
-              {/* Duração estimada após o total */}
-              {modalOrcamento.orcamento?.duracao_estimada_horas && (
-                <div className="text-sm text-gray-600 text-right mt-1">
-                  Duração estimada:{" "}
-                  {parseFloat(
-                    modalOrcamento.orcamento.duracao_estimada_horas,
-                  ).toFixed(2)}{" "}
-                  horas
-                </div>
-              )}
-
-              <div className="text-xs text-gray-500 mt-2">
-                Estado: {modalOrcamento.orcamento?.estado}
-              </div>
             </div>
+
+            {/* Observações (após itens, antes do total) */}
+            {modalOrcamento.observacoes && (
+              <div className="mt-2 text-sm">
+                <span className="font-semibold">Observações:</span>{" "}
+                {modalOrcamento.observacoes}
+              </div>
+            )}
+
+            {/* Total */}
+            <div className="text-lg font-bold text-right pt-2">
+              Total:{" "}
+              {modalOrcamento.orcamento?.itens
+                .reduce((acc, i) => acc + i.quantidade * i.preco_unitario, 0)
+                .toFixed(2)}{" "}
+              €
+            </div>
+
+            {/* Duração estimada */}
+            {modalOrcamento.orcamento?.duracao_estimada_horas && (
+              <div className="text-sm text-gray-600 text-right mt-1">
+                Duração estimada:{" "}
+                {parseFloat(
+                  modalOrcamento.orcamento.duracao_estimada_horas,
+                ).toFixed(2)}{" "}
+                horas
+              </div>
+            )}
+
+            {/* Estado */}
+            <div className="text-xs text-gray-500 mt-2">
+              Estado: {modalOrcamento.orcamento?.estado}
+            </div>
+
             <div className="flex justify-end gap-2 mt-4">
               {modalOrcamento.orcamento?.estado === "enviado" && (
                 <>
@@ -1046,6 +1060,7 @@ function ConsultarPedidos() {
                     open: false,
                     orcamento: null,
                     pedidoId: null,
+                    observacoes: "",
                   })
                 }
                 className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 text-sm"
