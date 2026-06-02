@@ -845,11 +845,12 @@ router.get("/:id", authenticateToken, async (req, res) => {
     }
     const servico = servicoRes.rows[0];
 
-    // --- Tarefas do serviço (com filtro para funcionário) ---
+    // --- Tarefas do serviço (incluindo campos reais) ---
     let tarefasQuery = `
       SELECT ts.id, ts.descricao, ts.horas_previstas,
              ts.funcionario_id, ts.equipamento_id,
              ts.data_hora_inicio_prevista, ts.data_hora_fim_prevista,
+             ts.data_hora_inicio_real, ts.data_hora_fim_real,
              ts.foto_antes_url, ts.foto_depois_url,
              tp.nome as tarefa_nome
       FROM tarefa_servico ts
