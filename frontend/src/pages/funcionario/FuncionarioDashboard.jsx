@@ -38,13 +38,28 @@ function FuncionarioDashboard() {
     navigate("/login-staff");
   };
 
-  // Determinar texto e estilo do botão esquerdo
-  const botaoEsquerdoHabilitado = !!proximoServico;
+  // Determinar se o botão deve estar habilitado e os textos
+  let botaoEsquerdoHabilitado = false;
   let tituloEsquerdo = "Iniciar Serviço";
   let subtituloEsquerdo = "Começar jornada de trabalho";
-  if (proximoServico && proximoServico.estado === "em execução") {
-    tituloEsquerdo = "Continuar Serviço";
-    subtituloEsquerdo = "Continuar trabalho em andamento";
+
+  if (proximoServico) {
+    if (proximoServico.estado === "em execução") {
+      // Serviço em execução: sempre pode continuar
+      botaoEsquerdoHabilitado = true;
+      tituloEsquerdo = "Continuar Serviço";
+      subtituloEsquerdo = "Continuar trabalho em andamento";
+    } else {
+      // Serviço agendado: só pode iniciar na data prevista ou após
+      const hoje = new Date().toISOString().slice(0, 10);
+      const dataServico = proximoServico.data;
+      if (dataServico && dataServico <= hoje) {
+        botaoEsquerdoHabilitado = true;
+      } else {
+        botaoEsquerdoHabilitado = false;
+        subtituloEsquerdo = "Aguarde a data do serviço";
+      }
+    }
   }
 
   return (
@@ -59,7 +74,6 @@ function FuncionarioDashboard() {
 
       <div className="relative z-10 min-h-screen flex items-center justify-center p-4 md:p-8">
         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl mx-auto overflow-hidden">
-          {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-center px-6 py-4 border-b border-gray-200">
             <div className="flex items-center gap-2">
               <img src={logo} alt="AgriGo" className="h-8 w-auto" />
@@ -71,7 +85,6 @@ function FuncionarioDashboard() {
           </div>
 
           <div className="p-6 space-y-6">
-            {/* Saudação e logout */}
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
               <h3 className="text-2xl font-semibold text-gray-800">
                 Bem‑vindo, {user?.nome || "Funcionário"}!
@@ -92,7 +105,6 @@ function FuncionarioDashboard() {
               <p className="text-center text-gray-500">A carregar dados...</p>
             ) : (
               <>
-                {/* Cards de indicadores */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
                     {proximoServico ? (
@@ -132,7 +144,6 @@ function FuncionarioDashboard() {
                   </div>
                 </div>
 
-                {/* Botões de navegação */}
                 <div className="flex flex-col sm:flex-row gap-4 mt-4">
                   <button
                     onClick={() => {
@@ -166,7 +177,6 @@ function FuncionarioDashboard() {
             )}
           </div>
 
-          {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 text-center text-xs text-gray-500 border-t border-gray-200">
             Protótipo académico desenvolvido no âmbito do projeto final de curso
             de Licenciatura em Engenharia Informática para a Universidade

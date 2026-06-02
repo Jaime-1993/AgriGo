@@ -89,7 +89,7 @@ router.get("/funcionario/proximos", authenticateToken, async (req, res) => {
   }
 });
 
-// 3.2.7.1. POST /api/servicos – criar serviço a partir de pedido aprovado (v2.0) – CORRIGIDO (sem validação de ordem)
+// 3.2.7.1. POST /api/servicos – criar serviço a partir de pedido aprovado (v2.0) – com suporte a serviços personalizados
 router.post("/", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador") {
     return res
@@ -133,6 +133,11 @@ router.post("/", authenticateToken, async (req, res) => {
         .status(400)
         .json({ erro: "Orçamento aprovado não contém serviços" });
 
+    // Verificar se existe um serviço personalizado (id=999)
+    const hasCustomService = itensOrcamento.some(
+      (item) => item.servico_parametrizado_id === 999,
+    );
+
     const client = await db.connect();
     try {
       await client.query("BEGIN");
@@ -144,60 +149,76 @@ router.post("/", authenticateToken, async (req, res) => {
       );
       const servico = servicoRes.rows[0];
 
-      // Construir lista de tarefas esperadas
-      const tarefasParamEsperadas = [];
-      for (const item of itensOrcamento) {
-        const servicoParamId = item.servico_parametrizado_id;
-        const quantidadeOrcamento = parseFloat(item.quantidade);
-        const tarefasParam = await getTarefasPorServicoParam(servicoParamId);
-        for (const tp of tarefasParam) {
-          const horasPrevistas =
-            parseFloat(tp.quantidade_necessaria) *
-            quantidadeOrcamento *
-            parseFloat(tp.duracao_estimada_horas);
-          tarefasParamEsperadas.push({
-            id: tp.id,
-            nome: tp.nome,
-            horasPrevistas: horasPrevistas,
+      let tarefasParamEsperadas = [];
+      if (!hasCustomService) {
+        // Apenas serviços normais: construir lista de tarefas esperadas
+        for (const item of itensOrcamento) {
+          const servicoParamId = item.servico_parametrizado_id;
+          const quantidadeOrcamento = parseFloat(item.quantidade);
+          const tarefasParam = await getTarefasPorServicoParam(servicoParamId);
+          for (const tp of tarefasParam) {
+            const horasPrevistas =
+              parseFloat(tp.quantidade_necessaria) *
+              quantidadeOrcamento *
+              parseFloat(tp.duracao_estimada_horas);
+            tarefasParamEsperadas.push({
+              id: tp.id,
+              nome: tp.nome,
+              horasPrevistas: horasPrevistas,
+            });
+          }
+        }
+
+        // Validar número de tarefas
+        if (tarefas.length !== tarefasParamEsperadas.length) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({
+            erro: `Número de tarefas fornecido (${tarefas.length}) não corresponde ao esperado (${tarefasParamEsperadas.length})`,
+          });
+        }
+
+        // Validar que os IDs das tarefas enviadas correspondem aos IDs esperados (sem considerar ordem)
+        const idsEsperados = new Set(tarefasParamEsperadas.map((tp) => tp.id));
+        const idsRecebidos = new Set(
+          tarefas.map((t) => t.tarefa_parametrizada_id),
+        );
+        if (
+          idsEsperados.size !== idsRecebidos.size ||
+          ![...idsEsperados].every((id) => idsRecebidos.has(id))
+        ) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({
+            erro: "As tarefas fornecidas não correspondem às tarefas esperadas para este orçamento",
           });
         }
       }
 
-      // Validar número de tarefas
-      if (tarefas.length !== tarefasParamEsperadas.length) {
-        await client.query("ROLLBACK");
-        return res.status(400).json({
-          erro: `Número de tarefas fornecido (${tarefas.length}) não corresponde ao esperado (${tarefasParamEsperadas.length})`,
-        });
-      }
-
-      // Validar que os IDs das tarefas enviadas correspondem aos IDs esperados (sem considerar ordem)
-      const idsEsperados = new Set(tarefasParamEsperadas.map((tp) => tp.id));
-      const idsRecebidos = new Set(
-        tarefas.map((t) => t.tarefa_parametrizada_id),
-      );
-      if (
-        idsEsperados.size !== idsRecebidos.size ||
-        ![...idsEsperados].every((id) => idsRecebidos.has(id))
-      ) {
-        await client.query("ROLLBACK");
-        return res.status(400).json({
-          erro: "As tarefas fornecidas não correspondem às tarefas esperadas para este orçamento",
-        });
-      }
-
       const tarefasCriadas = [];
-      // Processar cada tarefa recebida (em qualquer ordem)
+      // Processar cada tarefa recebida
       for (const tarefaReq of tarefas) {
-        const tarefaParam = tarefasParamEsperadas.find(
-          (tp) => tp.id === tarefaReq.tarefa_parametrizada_id,
-        );
-        // O `find` sempre encontrará porque já validámos os conjuntos, mas fica segurança
-        if (!tarefaParam) {
-          await client.query("ROLLBACK");
-          return res.status(400).json({
-            erro: `Tarefa com id ${tarefaReq.tarefa_parametrizada_id} não é esperada neste orçamento`,
-          });
+        // Se houver serviço personalizado, não há tarefaParam esperada; usamos os dados da requisição
+        let tarefaParam = null;
+        let horasPrevistas = tarefaReq.horas_previstas || 0;
+        if (!hasCustomService) {
+          tarefaParam = tarefasParamEsperadas.find(
+            (tp) => tp.id === tarefaReq.tarefa_parametrizada_id,
+          );
+          if (!tarefaParam) {
+            await client.query("ROLLBACK");
+            return res.status(400).json({
+              erro: `Tarefa com id ${tarefaReq.tarefa_parametrizada_id} não é esperada neste orçamento`,
+            });
+          }
+          horasPrevistas = tarefaParam.horasPrevistas;
+        } else if (
+          !horasPrevistas &&
+          tarefaReq.data_hora_inicio &&
+          tarefaReq.data_hora_fim
+        ) {
+          // Calcular horas previstas a partir do intervalo, se não for fornecida
+          const inicio = new Date(tarefaReq.data_hora_inicio);
+          const fim = new Date(tarefaReq.data_hora_fim);
+          horasPrevistas = (fim - inicio) / 3600000;
         }
 
         const {
@@ -240,7 +261,9 @@ router.post("/", authenticateToken, async (req, res) => {
           }
         }
 
-        const descricao = tarefaReq.descricao || tarefaParam.nome;
+        const descricao =
+          tarefaReq.descricao ||
+          (tarefaParam ? tarefaParam.nome : "Tarefa personalizada");
         const tarefaServicoRes = await client.query(
           `INSERT INTO tarefa_servico
            (servico_id, tarefa_parametrizada_id, descricao, horas_previstas,
@@ -251,9 +274,9 @@ router.post("/", authenticateToken, async (req, res) => {
            RETURNING *`,
           [
             servico.id,
-            tarefaParam.id,
+            tarefaReq.tarefa_parametrizada_id || 999, // usar 999 se não for fornecido
             descricao,
-            tarefaParam.horasPrevistas,
+            horasPrevistas,
             funcionario_id,
             equipamento_id || null,
             data_hora_inicio,
@@ -829,11 +852,11 @@ router.get("/:id", authenticateToken, async (req, res) => {
       }
     }
 
-    // Serviço base com cliente e localização
+    // Serviço base com cliente, localização e observações
     const servicoRes = await db.query(
       `SELECT s.id, s.pedido_id, s.data_inicio_prevista, s.data_fim_prevista, s.estado,
               c.nome as cliente_nome, c.email as cliente_email, c.telefone as cliente_telefone,
-              p.localizacao
+              p.localizacao, p.observacoes
        FROM servico s
        JOIN pedido p ON s.pedido_id = p.id
        JOIN cliente c ON p.cliente_id = c.id
@@ -1419,7 +1442,8 @@ router.get(
       // Primeiro: tentar buscar serviço em execução onde o funcionário tem tarefas não concluídas
       let servicoRow = await db.query(
         `SELECT DISTINCT s.id, s.data_inicio_prevista, s.estado,
-              p.localizacao, c.id as cliente_id, c.nome as cliente_nome,
+              p.localizacao, p.observacoes,
+              c.id as cliente_id, c.nome as cliente_nome,
               c.email as cliente_email, c.telefone as cliente_telefone
        FROM servico s
        JOIN pedido p ON s.pedido_id = p.id
@@ -1436,7 +1460,8 @@ router.get(
       if (servicoRow.rows.length === 0) {
         servicoRow = await db.query(
           `SELECT DISTINCT s.id, s.data_inicio_prevista, s.estado,
-                p.localizacao, c.id as cliente_id, c.nome as cliente_nome,
+                p.localizacao, p.observacoes,
+                c.id as cliente_id, c.nome as cliente_nome,
                 c.email as cliente_email, c.telefone as cliente_telefone
          FROM servico s
          JOIN pedido p ON s.pedido_id = p.id
@@ -1496,6 +1521,7 @@ router.get(
         data_inicio_prevista: servico.data_inicio_prevista,
         estado: servico.estado,
         localizacao: servico.localizacao,
+        observacoes: servico.observacoes, // Adicionado
         cliente_id: servico.cliente_id,
         cliente_nome: servico.cliente_nome,
         cliente_email: servico.cliente_email,

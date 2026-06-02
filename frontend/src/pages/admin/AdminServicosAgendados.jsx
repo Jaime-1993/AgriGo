@@ -364,6 +364,18 @@ function AdminServicosAgendados() {
                                     </div>
                                   )}
 
+                                  {/* Observações */}
+                                  {servicoData.observacoes && (
+                                    <div>
+                                      <h4 className="font-semibold text-gray-800">
+                                        Observações
+                                      </h4>
+                                      <p className="text-sm text-gray-600">
+                                        {servicoData.observacoes}
+                                      </p>
+                                    </div>
+                                  )}
+
                                   {/* Tarefas */}
                                   {tarefas.length > 0 && (
                                     <div>

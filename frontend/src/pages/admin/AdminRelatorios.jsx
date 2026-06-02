@@ -494,6 +494,17 @@ function AdminRelatorios() {
 
                                       return (
                                         <div className="space-y-4">
+                                          {/* Observações */}
+                                          {detalhe.servico?.observacoes && (
+                                            <div>
+                                              <h4 className="font-semibold text-gray-800">
+                                                Observações
+                                              </h4>
+                                              <p className="text-sm text-gray-600">
+                                                {detalhe.servico.observacoes}
+                                              </p>
+                                            </div>
+                                          )}
                                           {tarefas.length === 0 ? (
                                             <p className="text-sm text-gray-500">
                                               Nenhuma tarefa registada.
@@ -593,6 +604,61 @@ function AdminRelatorios() {
                                               </div>
                                             ))
                                           )}
+
+                                          {/* Anomalias */}
+                                          {detalhe.anomalias &&
+                                            detalhe.anomalias.length > 0 && (
+                                              <div>
+                                                <h4 className="font-semibold text-gray-800 mb-2">
+                                                  Anomalias
+                                                </h4>
+                                                <div className="space-y-2">
+                                                  {detalhe.anomalias.map(
+                                                    (anomalia) => (
+                                                      <div
+                                                        key={anomalia.id}
+                                                        className="border border-red-200 rounded-lg p-3 bg-red-50"
+                                                      >
+                                                        <p className="text-sm font-medium text-red-800">
+                                                          {
+                                                            anomalia.justificacao
+                                                          }
+                                                        </p>
+                                                        <div className="flex justify-between items-center mt-2">
+                                                          <p className="text-xs text-gray-500">
+                                                            {new Date(
+                                                              anomalia.data_hora,
+                                                            ).toLocaleString(
+                                                              "pt-PT",
+                                                            )}
+                                                            {anomalia.tarefa_descricao &&
+                                                              ` - ${anomalia.tarefa_descricao}`}
+                                                          </p>
+                                                          {anomalia.foto_url && (
+                                                            <button
+                                                              onClick={() =>
+                                                                abrirModalFotos(
+                                                                  "Foto da anomalia",
+                                                                  [
+                                                                    {
+                                                                      url: anomalia.foto_url,
+                                                                      tipo: "Anomalia",
+                                                                    },
+                                                                  ],
+                                                                )
+                                                              }
+                                                              className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                            >
+                                                              Ver foto
+                                                            </button>
+                                                          )}
+                                                        </div>
+                                                      </div>
+                                                    ),
+                                                  )}
+                                                </div>
+                                              </div>
+                                            )}
 
                                           <div className="pt-3 border-t border-gray-200">
                                             <p className="text-sm text-gray-600">

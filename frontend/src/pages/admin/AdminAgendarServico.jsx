@@ -660,6 +660,7 @@ function AdminAgendarServico() {
                       {isExpanded && (
                         <div className="border-t border-gray-200 p-4 bg-gray-50">
                           <div className="space-y-4">
+                            {/* Cliente */}
                             <div>
                               <h4 className="font-semibold text-gray-800">
                                 Cliente
@@ -672,6 +673,8 @@ function AdminAgendarServico() {
                                 Telefone: {pedido.cliente_telefone}
                               </p>
                             </div>
+
+                            {/* Serviços solicitados */}
                             <div>
                               <h4 className="font-semibold text-gray-800">
                                 Serviços solicitados
@@ -679,18 +682,33 @@ function AdminAgendarServico() {
                               <ul className="list-disc pl-5">
                                 {pedido.servicos?.map((s) => (
                                   <li key={s.servico_parametrizado_id}>
-                                    {s.nome} –{" "}
                                     {s.servico_parametrizado_id === 999
-                                      ? `${s.quantidade} horas`
-                                      : `${s.quantidade} m²`}
+                                      ? `Serviço personalizado – ${s.quantidade} horas`
+                                      : `${s.nome} – ${s.quantidade} m²`}
                                   </li>
                                 ))}
                               </ul>
                             </div>
+
+                            {/* Observações */}
                             {pedido.observacoes && (
                               <div>
                                 <h4 className="font-semibold">Observações</h4>
                                 <p>{pedido.observacoes}</p>
+                              </div>
+                            )}
+
+                            {/* Data preferencial */}
+                            {pedido.data_preferencial && (
+                              <div>
+                                <h4 className="font-semibold text-gray-800">
+                                  Data preferencial
+                                </h4>
+                                <p>
+                                  {new Date(
+                                    pedido.data_preferencial,
+                                  ).toLocaleDateString("pt-PT")}
+                                </p>
                               </div>
                             )}
 

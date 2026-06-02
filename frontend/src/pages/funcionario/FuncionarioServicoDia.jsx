@@ -884,6 +884,18 @@ function FuncionarioServicoDia() {
                       </div>
                     )}
 
+                    {/* Observações */}
+                    {servico.observacoes && (
+                      <div>
+                        <h4 className="font-semibold text-gray-800">
+                          Observações
+                        </h4>
+                        <p className="text-sm text-gray-600">
+                          {servico.observacoes}
+                        </p>
+                      </div>
+                    )}
+
                     {/* Localização (Fase 2) */}
                     <div>
                       <h4 className="font-semibold text-gray-800 mb-2">
