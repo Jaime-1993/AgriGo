@@ -4,4 +4,5 @@ dist/
 build/
 .DS_Store
 *.log
-*.sql
+*.sqlfrontend/.env.production
+frontend/.env.production
