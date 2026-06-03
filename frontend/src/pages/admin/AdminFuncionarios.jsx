@@ -35,6 +35,7 @@ function AdminFuncionarios() {
   });
   const [toastModal, setToastModal] = useState({ message: "", type: "" });
 
+  // Exibe uma notificação temporária associada a um funcionário específico (ou geral)
   const showToast = (message, type = "success", funcionarioId = null) => {
     setToast({ message, type, funcionarioId });
     setTimeout(
@@ -43,11 +44,12 @@ function AdminFuncionarios() {
     );
   };
 
+  // Carrega a lista de funcionários (ordenada por nome) ao montar o componente
   useEffect(() => {
     const fetchFuncionarios = async () => {
       try {
         const res = await api.get("/api/admin/funcionarios");
-        // Ordenar por nome (alfabético)
+
         const funcionariosOrdenados = res.data.sort((a, b) =>
           a.nome.localeCompare(b.nome),
         );
@@ -62,12 +64,14 @@ function AdminFuncionarios() {
     fetchFuncionarios();
   }, []);
 
+  // Formata data ISO para DD/MM/YYYY
   const formatarData = (dataISO) => {
     if (!dataISO) return "";
     const d = new Date(dataISO);
     return d.toLocaleDateString("pt-PT");
   };
 
+  // Guarda as alterações de um funcionário (nome, email, telefone, custo hora)
   const guardarFuncionario = async (funcionarioId) => {
     if (!funcionarioEditando.nome.trim()) {
       showToast("O nome do funcionário é obrigatório.", "error", funcionarioId);
@@ -109,7 +113,6 @@ function AdminFuncionarios() {
         custo_hora: funcionarioEditando.custo_hora,
       });
 
-      // Recarregar lista
       const res = await api.get("/api/admin/funcionarios");
       const funcionariosOrdenados = res.data.sort((a, b) =>
         a.nome.localeCompare(b.nome),
@@ -133,6 +136,7 @@ function AdminFuncionarios() {
     }
   };
 
+  // Elimina um funcionário (apenas se não estiver alocado a tarefas)
   const eliminarFuncionario = async (funcionarioId) => {
     try {
       await api.delete(`/api/admin/funcionarios/${funcionarioId}`);
@@ -156,6 +160,7 @@ function AdminFuncionarios() {
     }
   };
 
+  // Gera nova password temporária para um funcionário e exibe no modal
   const resetPassword = async (funcionarioId, funcionarioNome) => {
     try {
       const res = await api.post(
@@ -180,6 +185,7 @@ function AdminFuncionarios() {
     }
   };
 
+  // Cria um novo funcionário, gera password temporária e exibe no modal
   const criarFuncionario = async () => {
     if (!novoFuncionarioForm.nome.trim()) {
       showToastModal("O nome do funcionário é obrigatório.", "error");
@@ -219,7 +225,7 @@ function AdminFuncionarios() {
         telefone: "",
         custo_hora: "",
       });
-      setToastModal({ message: "", type: "" }); // limpar toast
+      setToastModal({ message: "", type: "" });
 
       const fetchRes = await api.get("/api/admin/funcionarios");
       const funcionariosOrdenados = fetchRes.data.sort((a, b) =>
@@ -243,6 +249,7 @@ function AdminFuncionarios() {
     }
   };
 
+  // Exibe uma notificação temporária dentro do modal de criação de funcionário
   const showToastModal = (message, type = "error") => {
     setToastModal({ message, type });
     setTimeout(() => setToastModal({ message: "", type: "" }), 3000);

@@ -14,6 +14,7 @@ function AdminServicos() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
 
+  // Carrega indicadores (serviços por agendar, agendados, em execução) ao montar o componente
   useEffect(() => {
     const fetchIndicadores = async () => {
       try {

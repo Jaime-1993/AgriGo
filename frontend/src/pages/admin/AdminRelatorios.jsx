@@ -39,11 +39,13 @@ function AdminRelatorios() {
   });
   const [carregandoArquivados, setCarregandoArquivados] = useState(false);
 
+  // Exibe uma notificação temporária (erro)
   const showToast = (message, type = "error") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);
   };
 
+  // Carrega estatísticas de pedidos arquivados (total, percentagem, motivos) com filtro de data
   const buscarPedidosArquivados = async () => {
     setCarregandoArquivados(true);
     try {
@@ -69,6 +71,7 @@ function AdminRelatorios() {
     }
   };
 
+  // Aplica os filtros de data e recarrega todos os relatórios
   const aplicarFiltros = () => {
     buscarServicosConcluidos();
     buscarRentabilidadeServicos();
@@ -78,6 +81,7 @@ function AdminRelatorios() {
     buscarPedidosArquivados();
   };
 
+  // Carrega relatório de rentabilidade por serviço (valor faturado vs custos)
   const buscarRentabilidadeServicos = async () => {
     setCarregandoRentabilidade(true);
     try {
@@ -98,6 +102,7 @@ function AdminRelatorios() {
     }
   };
 
+  // Carrega relatório de rentabilidade agregado por cliente
   const buscarRentabilidadeClientes = async () => {
     setCarregandoClientes(true);
     try {
@@ -118,6 +123,7 @@ function AdminRelatorios() {
     }
   };
 
+  // Carrega relatório de eficiência por tarefa (horas previstas vs efectivas, com desconto de pausas) e agrupa por serviço
   const buscarEficienciaTarefas = async () => {
     setCarregandoEficiencia(true);
     try {
@@ -129,7 +135,6 @@ function AdminRelatorios() {
         `/api/admin/relatorios/eficiencia-horas/tarefas?${params.toString()}`,
       );
 
-      // Agrupar por serviço
       const servicosMap = new Map();
 
       res.data.forEach((item) => {
@@ -166,20 +171,17 @@ function AdminRelatorios() {
         }
       });
 
-      // Calcular média de eficiência e ordenar por data (mais recente primeiro)
       const resultado = Array.from(servicosMap.values()).map((servico) => ({
         ...servico,
         media_eficiencia:
           servico.count_tarefas > 0
             ? servico.soma_eficiencia / servico.count_tarefas
             : null,
-        // Ordenar tarefas por nome (ou por id)
         tarefas: servico.tarefas.sort((a, b) =>
           a.tarefa_nome.localeCompare(b.tarefa_nome),
         ),
       }));
 
-      // Ordenar serviços por data (mais recente primeiro)
       resultado.sort(
         (a, b) => new Date(b.data_inicio_real) - new Date(a.data_inicio_real),
       );
@@ -194,6 +196,7 @@ function AdminRelatorios() {
     }
   };
 
+  // Carrega relatório dos consumíveis mais utilizados (quantidade total e custo)
   const buscarTopConsumiveis = async () => {
     setCarregandoConsumiveis(true);
     try {
@@ -205,7 +208,6 @@ function AdminRelatorios() {
         `/api/admin/relatorios/top-consumiveis?${params.toString()}`,
       );
 
-      // Garantir que os valores são números
       const dadosConvertidos = res.data.map((item) => ({
         ...item,
         quantidade_total: parseFloat(item.quantidade_total) || 0,
@@ -222,6 +224,7 @@ function AdminRelatorios() {
     }
   };
 
+  // Carrega a lista de serviços concluídos com filtro de data
   const buscarServicosConcluidos = async () => {
     setCarregandoServicosConcluidos(true);
     try {
@@ -232,7 +235,6 @@ function AdminRelatorios() {
 
       const res = await api.get(`/api/servicos?${params.toString()}`);
 
-      // Ordenar por data de conclusão (mais recente primeiro)
       const servicosOrdenados = res.data.sort(
         (a, b) => new Date(b.data_fim_real) - new Date(a.data_fim_real),
       );
@@ -247,12 +249,14 @@ function AdminRelatorios() {
     }
   };
 
+  // Aplica os filtros ao montar o componente (carrega todos os relatórios)
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     aplicarFiltros();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Busca detalhes completos de um serviço (tarefas, fotos, anomalias) ao expandir o acordeão
   const buscarDetalhesServico = async (servicoId) => {
     if (detalhesServicos[servicoId]) return;
 
@@ -271,6 +275,7 @@ function AdminRelatorios() {
     }
   };
 
+  // Abre o modal de visualização de fotos (tarefa ou anomalia)
   const abrirModalFotos = (titulo, fotos) => {
     setModalFotos({
       open: true,
@@ -279,6 +284,7 @@ function AdminRelatorios() {
     });
   };
 
+  // Fecha o modal de visualização de fotos
   const fecharModalFotos = () => {
     setModalFotos({
       open: false,
@@ -472,7 +478,7 @@ function AdminRelatorios() {
                                 </div>
                               </div>
 
-                              {/* Conteúdo do acordeão - versão corrigida (usa detalhe.tarefas) */}
+                              {/* Conteúdo do acordeão */}
                               {isExpanded && (
                                 <div className="border-t border-gray-200 p-4 bg-gray-50">
                                   {carregandoDetalheServico[servico.id] ? (
@@ -1105,7 +1111,7 @@ function AdminRelatorios() {
                       </p>
                     ) : (
                       <>
-                        {/* Card principal */}
+                        {/* Cartão principal */}
                         <div className="bg-stone-100 p-4 rounded-xl shadow text-center mb-6">
                           <div className="text-2xl font-bold text-stone-800">
                             {dadosArquivados.totalArquivados} de{" "}

@@ -7,7 +7,6 @@ import { MapContainer, TileLayer, Marker } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 
-// Corrigir ícones do Leaflet
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl:
@@ -29,6 +28,7 @@ function FuncionarioProximosServicos() {
   const [moradasCache, setMoradasCache] = useState({});
   const [carregandoMorada, setCarregandoMorada] = useState({});
 
+  // Carrega a lista de próximos serviços do funcionário ao montar o componente
   useEffect(() => {
     const fetchServicos = async () => {
       try {
@@ -44,6 +44,7 @@ function FuncionarioProximosServicos() {
     fetchServicos();
   }, []);
 
+  // Busca detalhes de um serviço (tarefas, equipamentos, consumíveis) ao expandir o acordeão
   const buscarDetalhesServico = async (servicoId) => {
     if (detalhesServicos[servicoId]) return; // já carregou
 
@@ -58,6 +59,7 @@ function FuncionarioProximosServicos() {
     }
   };
 
+  // Obtém morada a partir de coordenadas (reverse geocoding) com cache
   const buscarMorada = async (coordenadas) => {
     if (!coordenadas) return;
     if (moradasCache[coordenadas]) return;
@@ -81,6 +83,7 @@ function FuncionarioProximosServicos() {
     }
   };
 
+  // Exibe um mini mapa estático com marcador para as coordenadas dadas
   const MiniMapa = ({ coordenadas }) => {
     if (!coordenadas) return null;
 
@@ -106,10 +109,10 @@ function FuncionarioProximosServicos() {
     );
   };
 
+  // Gera link para abrir as coordenadas no Google Maps
   const getNavegacaoLink = (coordenadas) => {
     if (!coordenadas) return "#";
     const [lat, lng] = coordenadas.split(",");
-    // URL universal que abre no Google Maps (web ou app)
     return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
   };
 
@@ -213,7 +216,6 @@ function FuncionarioProximosServicos() {
                                     </p>
                                   );
 
-                                // A estrutura correta: detalhe.servico contém os dados
                                 const servicoData = detalhe.servico;
                                 const tarefas = detalhe.tarefas || [];
 

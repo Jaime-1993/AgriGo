@@ -23,6 +23,7 @@ function ConsumiveisGerir() {
     unidade: "litro",
   });
 
+  // Exibe uma notificação temporária associada a um produto específico (ou geral)
   const showToast = (message, type = "success", produtoId = null) => {
     setToast({ message, type, produtoId });
     setTimeout(
@@ -31,11 +32,12 @@ function ConsumiveisGerir() {
     );
   };
 
+  // Carrega a lista de consumíveis (ordenada por nome) ao montar o componente
   useEffect(() => {
     const fetchProdutos = async () => {
       try {
         const res = await api.get("/api/admin/consumiveis");
-        // Ordenar por nome (alfabético)
+
         const produtosOrdenados = res.data.sort((a, b) =>
           a.nome.localeCompare(b.nome),
         );
@@ -50,12 +52,14 @@ function ConsumiveisGerir() {
     fetchProdutos();
   }, []);
 
+  // Retorna a cor do texto com base no nível de stock (vermelho ≤0, amarelo <10, verde ≥10)
   const getStockCor = (stock) => {
     if (stock <= 0) return "text-red-600";
     if (stock < 10) return "text-yellow-600";
     return "text-green-600";
   };
 
+  // Guarda as alterações de um produto (nome, descrição, unidade, stock, custo unitário)
   const guardarProduto = async (produtoId) => {
     if (!produtoEditando.nome.trim()) {
       showToast("O nome do produto é obrigatório.", "error", produtoId);
@@ -83,7 +87,6 @@ function ConsumiveisGerir() {
         custo_unitario: produtoEditando.custo_unitario,
       });
 
-      // Recarregar lista
       const res = await api.get("/api/admin/consumiveis");
       const produtosOrdenados = res.data.sort((a, b) =>
         a.nome.localeCompare(b.nome),
@@ -103,11 +106,11 @@ function ConsumiveisGerir() {
     }
   };
 
+  // Elimina um produto (apenas se não tiver dependências)
   const eliminarProduto = async (produtoId) => {
     try {
       await api.delete(`/api/admin/consumiveis/${produtoId}`);
 
-      // Recarregar lista
       const res = await api.get("/api/admin/consumiveis");
       const produtosOrdenados = res.data.sort((a, b) =>
         a.nome.localeCompare(b.nome),
@@ -127,6 +130,7 @@ function ConsumiveisGerir() {
     }
   };
 
+  // Cria um novo produto (stock e custo inicializados a zero)
   const criarNovoProduto = async () => {
     if (!novoProdutoForm.nome.trim()) {
       showToast("O nome do produto é obrigatório.", "error");
@@ -369,7 +373,7 @@ function ConsumiveisGerir() {
                                   />
                                 </div>
 
-                                {/* Stock (readonly) */}
+                                {/* Stock */}
                                 <div>
                                   <label className="block text-sm font-medium text-gray-700 mb-1">
                                     Stock atual

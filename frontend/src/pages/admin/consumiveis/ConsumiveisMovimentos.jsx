@@ -14,16 +14,18 @@ function ConsumiveisMovimentos() {
   const [carregandoMovimentos, setCarregandoMovimentos] = useState(false);
   const [toast, setToast] = useState({ message: "", type: "" });
 
+  // Exibe uma notificação temporária (sucesso/erro)
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);
   };
 
+  // Carrega a lista de consumíveis (ordenada por nome) ao montar o componente
   useEffect(() => {
     const fetchConsumiveis = async () => {
       try {
         const res = await api.get("/api/admin/consumiveis");
-        // Ordenar por nome (alfabético)
+
         const consumiveisOrdenados = res.data.sort((a, b) =>
           a.nome.localeCompare(b.nome),
         );
@@ -38,6 +40,7 @@ function ConsumiveisMovimentos() {
     fetchConsumiveis();
   }, []);
 
+  // Atualiza o produto selecionado e carrega o histórico de movimentos
   const handleProdutoChange = (e) => {
     const id = parseInt(e.target.value);
     const produto = consumiveis.find((c) => c.id === id);
@@ -56,13 +59,14 @@ function ConsumiveisMovimentos() {
     }
   };
 
+  // Busca e ordena os movimentos de stock de um consumível (mais recente primeiro)
   const buscarMovimentos = async (consumivelId) => {
     setCarregandoMovimentos(true);
     try {
       const res = await api.get(
         `/api/admin/movimentos-stock/consumivel/${consumivelId}`,
       );
-      // Ordenar por data (mais recente primeiro)
+
       const movimentosOrdenados = res.data.sort(
         (a, b) => new Date(b.data_hora) - new Date(a.data_hora),
       );
@@ -152,7 +156,7 @@ function ConsumiveisMovimentos() {
                 </div>
               )}
 
-              {/* Tabela de movimentos - Fase 3 */}
+              {/* Tabela de movimentos */}
               <div className="mt-6">
                 {/* Tabela de movimentos */}
                 {produtoSelecionado && (

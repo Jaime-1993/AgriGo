@@ -40,9 +40,6 @@ import AdminCatalogosAvaliacoes from "./pages/admin/AdminCatalogosAvaliacoes";
 import AdminFuncionarios from "./pages/admin/AdminFuncionarios";
 import AdminRelatorios from "./pages/admin/AdminRelatorios";
 
-// (Outras páginas serão importadas mais tarde)
-// import Registo from './pages/Registo';
-
 function App() {
   const { user } = useContext(AuthContext);
 

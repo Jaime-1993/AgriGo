@@ -14,16 +14,18 @@ function AdminCatalogosAvaliacoes() {
   const [novoItemForm, setNovoItemForm] = useState({ nome: "", descricao: "" });
   const [toast, setToast] = useState({ message: "", type: "", itemId: null });
 
+  // Exibe uma notificação temporária associada a um item específico (ou geral)
   const showToast = (message, type = "success", itemId = null) => {
     setToast({ message, type, itemId });
     setTimeout(() => setToast({ message: "", type: "", itemId: null }), 3000);
   };
 
+  // Carrega a lista de itens de avaliação (ordenada por nome) ao montar o componente
   useEffect(() => {
     const fetchItens = async () => {
       try {
         const res = await api.get("/api/admin/itens-avaliacao");
-        // Ordenar por nome (alfabético)
+
         const itensOrdenados = res.data.sort((a, b) =>
           a.nome.localeCompare(b.nome),
         );
@@ -38,6 +40,7 @@ function AdminCatalogosAvaliacoes() {
     fetchItens();
   }, []);
 
+  // Guarda as alterações de um item de avaliação (nome e descrição)
   const guardarItem = async (itemId) => {
     if (!itemEditando.nome.trim()) {
       showToast("O nome do item é obrigatório.", "error", itemId);
@@ -50,7 +53,6 @@ function AdminCatalogosAvaliacoes() {
         descricao: itemEditando.descricao || null,
       });
 
-      // Recarregar lista
       const res = await api.get("/api/admin/itens-avaliacao");
       const itensOrdenados = res.data.sort((a, b) =>
         a.nome.localeCompare(b.nome),
@@ -70,11 +72,11 @@ function AdminCatalogosAvaliacoes() {
     }
   };
 
+  // Elimina um item de avaliação (apenas se não tiver sido usado em avaliações)
   const eliminarItem = async (itemId) => {
     try {
       await api.delete(`/api/admin/itens-avaliacao/${itemId}`);
 
-      // Recarregar lista
       const res = await api.get("/api/admin/itens-avaliacao");
       const itensOrdenados = res.data.sort((a, b) =>
         a.nome.localeCompare(b.nome),
@@ -94,6 +96,7 @@ function AdminCatalogosAvaliacoes() {
     }
   };
 
+  // Cria um novo item de avaliação e recarrega a lista
   const criarNovoItem = async () => {
     if (!novoItemForm.nome.trim()) {
       showToast("O nome do item é obrigatório.", "error");
@@ -106,13 +109,10 @@ function AdminCatalogosAvaliacoes() {
         descricao: novoItemForm.descricao || null,
       });
 
-      // Fechar modal
       setModalNovo({ open: false });
 
-      // Limpar formulário
       setNovoItemForm({ nome: "", descricao: "" });
 
-      // Recarregar lista
       const res = await api.get("/api/admin/itens-avaliacao");
       const itensOrdenados = res.data.sort((a, b) =>
         a.nome.localeCompare(b.nome),

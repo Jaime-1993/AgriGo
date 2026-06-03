@@ -49,18 +49,19 @@ function AdminCatalogosServicos() {
   const UNIDADE_DURACAO = "h/100m²";
   const UNIDADE_CUSTO = "€/100m²";
 
-  // Funções auxiliares para converter valores por m² para /100m²
+  // Converte valor por m² para valor por 100m² (usado na exibição)
   const formatarPara100 = (valorPorM2) => {
     if (valorPorM2 === undefined || valorPorM2 === null) return "0.00";
     return (valorPorM2 * 100).toFixed(2);
   };
 
+  // Converte valor por 100m² para valor por m² (usado no parse do formulário)
   const parseDe100 = (valorPor100) => {
     if (!valorPor100) return 0;
     return parseFloat(valorPor100) / 100;
   };
 
-  // FUNÇÃO AUXILIAR (movida para cima)
+  // Obtém a lista de tarefas associadas a um serviço parametrizado (com cache)
   const buscarTarefasDoServico = async (servicoId) => {
     if (tarefasPorServico[servicoId]) return tarefasPorServico[servicoId];
     setCarregandoTarefas((prev) => ({ ...prev, [servicoId]: true }));
@@ -76,6 +77,7 @@ function AdminCatalogosServicos() {
     }
   };
 
+  // Carrega a lista completa de tarefas parametrizadas (usada nos modais)
   const buscarTodasTarefas = async () => {
     try {
       const res = await api.get("/api/admin/tarefas-param");
@@ -86,6 +88,7 @@ function AdminCatalogosServicos() {
     }
   };
 
+  // Exibe uma notificação temporária associada a um serviço específico (ou geral)
   const showToast = (message, type = "success", servicoId = null) => {
     setToast({ message, type, servicoId });
     setTimeout(
@@ -94,12 +97,13 @@ function AdminCatalogosServicos() {
     );
   };
 
+  // Exibe uma notificação global (não associada a um serviço específico)
   const showToastGlobal = (message, type = "success") => {
     setToastGlobal({ message, type });
     setTimeout(() => setToastGlobal({ message: "", type: "" }), 3000);
   };
 
-  // useEffect (agora buscarTarefasDoServico já está definida)
+  // Carrega serviços parametrizados (exclui id 999) e respectivas tarefas ao montar o componente
   useEffect(() => {
     const buscarTarefasDoServico = async (servicoId) => {
       if (tarefasPorServico[servicoId]) return tarefasPorServico[servicoId];
@@ -151,6 +155,7 @@ function AdminCatalogosServicos() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Prepara os dados para edição de um serviço (inclui tarefas associadas)
   const iniciarEdicao = async (servico) => {
     if (!tarefasPorServico[servico.id]) {
       await buscarTarefasDoServico(servico.id);
@@ -172,14 +177,13 @@ function AdminCatalogosServicos() {
     }
   };
 
+  // Guarda as alterações de um serviço (nome, descrição e lista de tarefas com quantidades)
   const guardarServico = async () => {
-    // VALIDAÇÃO 1: Verificar se existe serviço em edição
     if (!servicoEditando) {
       showToast("Erro: Nenhum serviço em edição.", "error");
       return;
     }
 
-    // VALIDAÇÃO 2: Verificar se há tarefas associadas
     if (!servicoEditando.tarefas || servicoEditando.tarefas.length === 0) {
       showToast(
         "Não é possível guardar: o serviço precisa ter pelo menos uma tarefa associada.",
@@ -190,19 +194,16 @@ function AdminCatalogosServicos() {
     }
 
     try {
-      // Atualizar serviço
       await api.put(`/api/admin/servicos-param/${servicoEditando.id}`, {
         nome: servicoEditando.nome,
         descricao: servicoEditando.descricao,
       });
 
-      // Buscar associações existentes
       const assocRes = await api.get(
         `/api/servicos-param/${servicoEditando.id}/tarefas`,
       );
       const assocExistentes = assocRes.data;
 
-      // VALIDAÇÃO 4: Verificar se as tarefas que vamos guardar existem na BD
       const tarefasValidas = servicoEditando.tarefas.filter((t) => t && t.id);
       if (tarefasValidas.length !== servicoEditando.tarefas.length) {
         showToast(
@@ -213,7 +214,6 @@ function AdminCatalogosServicos() {
         return;
       }
 
-      // Remover as que não estão na lista editada
       for (const existente of assocExistentes) {
         const aindaExiste = servicoEditando.tarefas.some(
           (t) => t.id === existente.id,
@@ -225,7 +225,6 @@ function AdminCatalogosServicos() {
         }
       }
 
-      // Adicionar/atualizar as que estão na lista
       for (const tarefa of servicoEditando.tarefas) {
         const jaExiste = assocExistentes.some((t) => t.id === tarefa.id);
         if (jaExiste) {
@@ -244,7 +243,6 @@ function AdminCatalogosServicos() {
         }
       }
 
-      // Recarregar dados
       const res = await api.get("/api/admin/servicos-param");
       const servicosFiltrados = res.data.filter((s) => s.id !== 999);
       const servicosOrdenados = servicosFiltrados.sort((a, b) =>
@@ -252,7 +250,6 @@ function AdminCatalogosServicos() {
       );
       setServicos(servicosOrdenados);
 
-      // Atualizar tarefas do serviço no estado
       const novasTarefas = await api.get(
         `/api/servicos-param/${servicoEditando.id}/tarefas`,
       );
@@ -278,6 +275,7 @@ function AdminCatalogosServicos() {
     }
   };
 
+  // Elimina um serviço parametrizado (apenas se não tiver dependências)
   const eliminarServico = async (servicoId) => {
     const id = servicoId || servicoEditando?.id;
 
@@ -289,7 +287,6 @@ function AdminCatalogosServicos() {
     try {
       await api.delete(`/api/admin/servicos-param/${id}`);
 
-      // Recarregar dados
       const res = await api.get("/api/admin/servicos-param");
       const servicosFiltrados = res.data.filter((s) => s.id !== 999);
       const servicosOrdenados = servicosFiltrados.sort((a, b) =>
@@ -302,18 +299,17 @@ function AdminCatalogosServicos() {
         setServicoEditando(null);
       }
 
-      // Sucesso - toast global (serviço desapareceu)
       showToastGlobal("Serviço eliminado com sucesso!", "success");
     } catch (err) {
       console.error(err);
       const mensagemErro =
         err.response?.data?.erro || "Erro ao eliminar serviço";
 
-      // Erro específico do serviço (associado a pedidos) - mostrar dentro do serviço
       showToast(mensagemErro, "error", id);
     }
   };
 
+  // Marca/desmarca uma tarefa para adicionar a um serviço
   const toggleSelecionarTarefa = (tarefaId) => {
     setTarefasSelecionadas((prev) => ({
       ...prev,
@@ -321,6 +317,7 @@ function AdminCatalogosServicos() {
     }));
   };
 
+  // Adiciona as tarefas seleccionadas ao serviço em edição
   const adicionarTarefasAoServico = () => {
     const idsSelecionados = Object.keys(tarefasSelecionadas).filter(
       (id) => tarefasSelecionadas[id] === true,
@@ -335,7 +332,6 @@ function AdminCatalogosServicos() {
       return;
     }
 
-    // Buscar os dados completos das tarefas selecionadas
     const tarefasParaAdicionar = idsSelecionados.map((id) => {
       const tarefa = todasTarefas.find((t) => t.id === parseInt(id));
       return {
@@ -344,17 +340,16 @@ function AdminCatalogosServicos() {
       };
     });
 
-    // Adicionar ao estado local servicoEditando
     setServicoEditando((prev) => ({
       ...prev,
       tarefas: [...prev.tarefas, ...tarefasParaAdicionar],
     }));
 
-    // Fechar modal e limpar seleções
     setModalAdicionarTarefa({ open: false, servicoId: null, servicoNome: "" });
     setTarefasSelecionadas({});
   };
 
+  // Marca/desmarca uma tarefa para um novo serviço (no modal de criação)
   const toggleNovoServicoTarefa = (tarefaId) => {
     setNovoServicoTarefas((prev) => ({
       ...prev,
@@ -362,14 +357,13 @@ function AdminCatalogosServicos() {
     }));
   };
 
+  // Cria um novo serviço parametrizado com as tarefas seleccionadas
   const criarNovoServico = async () => {
-    // Validação: nome obrigatório
     if (!novoServicoForm.nome.trim()) {
       showToastGlobal("O nome do serviço é obrigatório.", "error");
       return;
     }
 
-    // Validação: pelo menos uma tarefa selecionada
     const idsSelecionados = Object.keys(novoServicoTarefas).filter(
       (id) => novoServicoTarefas[id] === true,
     );
@@ -385,14 +379,12 @@ function AdminCatalogosServicos() {
     setCarregandoCriacao(true);
 
     try {
-      // 1. Criar o serviço
       const servicoRes = await api.post("/api/admin/servicos-param", {
         nome: novoServicoForm.nome,
         descricao: novoServicoForm.descricao || null,
       });
       const novoServicoId = servicoRes.data.id;
 
-      // 2. Adicionar as associações com as tarefas
       for (const tarefaId of idsSelecionados) {
         await api.post("/api/admin/servico-param-tarefas", {
           servicoParametrizadoId: novoServicoId,
@@ -401,12 +393,10 @@ function AdminCatalogosServicos() {
         });
       }
 
-      // 3. Fechar modal
       setModalNovoServico({ open: false });
       setNovoServicoForm({ nome: "", descricao: "" });
       setNovoServicoTarefas({});
 
-      // 4. Recarregar lista de serviços
       const res = await api.get("/api/admin/servicos-param");
       const servicosFiltrados = res.data.filter((s) => s.id !== 999);
       const servicosOrdenados = servicosFiltrados.sort((a, b) =>
@@ -414,7 +404,6 @@ function AdminCatalogosServicos() {
       );
       setServicos(servicosOrdenados);
 
-      // 5. Carregar tarefas para o novo serviço
       await buscarTarefasDoServico(novoServicoId);
 
       showToastGlobal("Serviço criado com sucesso!", "success");
@@ -429,11 +418,13 @@ function AdminCatalogosServicos() {
     }
   };
 
+  // Exibe uma notificação temporária no modal de gestão de tarefas
   const showToastTarefas = (message, type = "success") => {
     setToastTarefas({ message, type });
     setTimeout(() => setToastTarefas({ message: "", type: "" }), 3000);
   };
 
+  // Carrega a lista de tarefas para o modal de gestão
   const buscarTarefasParaModal = async () => {
     setCarregandoTarefasModal(true);
     try {
@@ -447,6 +438,7 @@ function AdminCatalogosServicos() {
     }
   };
 
+  // Prepara os dados de uma tarefa para edição no modal
   const iniciarEdicaoTarefa = (tarefa) => {
     setEditandoTarefaId(tarefa.id);
     setTarefaEditando({
@@ -460,6 +452,7 @@ function AdminCatalogosServicos() {
     setTempCusto(formatarPara100(tarefa.custo_estimado));
   };
 
+  // Cancela a edição de uma tarefa no modal
   const cancelarEdicaoTarefa = () => {
     setEditandoTarefaId(null);
     setTarefaEditando(null);
@@ -467,6 +460,7 @@ function AdminCatalogosServicos() {
     setTempCusto("");
   };
 
+  // Guarda as alterações de uma tarefa no modal
   const guardarTarefa = async () => {
     if (!tarefaEditando.nome.trim()) {
       showToastTarefas("O nome da tarefa é obrigatório.", "error");
@@ -496,6 +490,7 @@ function AdminCatalogosServicos() {
     }
   };
 
+  // Elimina uma tarefa (apenas se não estiver associada a serviços ou tarefas reais)
   const eliminarTarefa = async (tarefaId) => {
     try {
       await api.delete(`/api/admin/tarefas-param/${tarefaId}`);
@@ -520,6 +515,7 @@ function AdminCatalogosServicos() {
     custo_estimado: "",
   });
 
+  // Cria uma nova tarefa parametrizada (valores são guardados por m², mas formulário usa valores por 100m²)
   const criarNovaTarefa = async () => {
     if (!novaTarefaForm.nome.trim()) {
       showToastTarefas("O nome da tarefa é obrigatório.", "error");
@@ -718,7 +714,6 @@ function AdminCatalogosServicos() {
                           )}
 
                           {editandoId === servico.id ? (
-                            // Modo edição - tarefas
                             <div className="space-y-3">
                               <div className="flex justify-between items-center">
                                 <h4 className="font-semibold text-gray-800">
@@ -816,7 +811,6 @@ function AdminCatalogosServicos() {
                               </div>
                             </div>
                           ) : (
-                            // Modo visual - mostrar tarefas associadas
                             <div className="space-y-3">
                               <h4 className="font-semibold text-gray-800">
                                 Tarefas associadas
@@ -896,9 +890,8 @@ function AdminCatalogosServicos() {
                   <div className="space-y-3 max-h-96 overflow-auto">
                     {todasTarefas
                       .filter((tarefa) => {
-                        // Filtrar tarefa 999 (Serviço personalizado)
                         if (tarefa.id === 999) return false;
-                        // Filtrar tarefas já associadas
+
                         const jaAssociada = servicoEditando?.tarefas?.some(
                           (t) => t.id === tarefa.id,
                         );
@@ -961,6 +954,7 @@ function AdminCatalogosServicos() {
                 </div>
               </div>
             )}
+
             {/* Modal Novo Serviço */}
             {modalNovoServico.open && (
               <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -1133,7 +1127,6 @@ function AdminCatalogosServicos() {
                               className="border rounded-lg p-3 bg-gray-50"
                             >
                               {editandoTarefaId === tarefa.id ? (
-                                // Modo edição
                                 <div className="space-y-3">
                                   <div>
                                     <label className="block text-xs text-gray-500 mb-1">
@@ -1233,7 +1226,6 @@ function AdminCatalogosServicos() {
                                   </div>
                                 </div>
                               ) : (
-                                // Modo visual
                                 <div>
                                   <div className="flex justify-between items-start">
                                     <div>

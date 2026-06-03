@@ -20,6 +20,7 @@ function AdminServicosExecucao() {
   const [anoSelecionado, setAnoSelecionado] = useState("");
   const [mesSelecionado, setMesSelecionado] = useState("");
 
+  // Carrega a lista de serviços em execução (ordenada por data de início real)
   useEffect(() => {
     const fetchServicos = async () => {
       try {
@@ -38,13 +39,13 @@ function AdminServicosExecucao() {
     fetchServicos();
   }, []);
 
+  // Busca detalhes completos de um serviço (tarefas com fotos, anomalias) ao expandir
   const buscarDetalhes = async (servicoId) => {
     if (detalhes[servicoId]) return;
     setCarregandoDetalhe((prev) => ({ ...prev, [servicoId]: true }));
     try {
       const res = await api.get(`/api/servicos/${servicoId}`);
       setDetalhes((prev) => ({ ...prev, [servicoId]: res.data }));
-      // Chamada a /registos-tarefa removida – no v2.0 os dados de execução estão nas tarefas
     } catch (err) {
       console.error(err);
     } finally {
@@ -52,6 +53,7 @@ function AdminServicosExecucao() {
     }
   };
 
+  // Retorna o estado de uma tarefa (texto e cor) com base nos timestamps reais
   const getTarefaStatus = (tarefa) => {
     if (tarefa.data_hora_fim_real) {
       return { texto: "Concluída", cor: "bg-green-100 text-green-700" };
@@ -62,6 +64,7 @@ function AdminServicosExecucao() {
     return { texto: "Não iniciada", cor: "bg-gray-100 text-gray-600" };
   };
 
+  // Abre o modal de visualização de fotos (tarefa ou anomalia)
   const abrirModalFotos = (titulo, fotos) => {
     setModalFotos({
       open: true,
@@ -70,6 +73,7 @@ function AdminServicosExecucao() {
     });
   };
 
+  // Fecha o modal de visualização de fotos
   const fecharModalFotos = () => {
     setModalFotos({
       open: false,
@@ -78,11 +82,13 @@ function AdminServicosExecucao() {
     });
   };
 
+  // Retorna lista de anos para o filtro (ano atual e próximos dois anos)
   const getAnosOpcoes = () => {
     const anoAtual = new Date().getFullYear();
     return [anoAtual, anoAtual + 1, anoAtual + 2];
   };
 
+  // Retorna lista de meses para o filtro
   const getMesesOpcoes = () => {
     return [
       "Janeiro",
@@ -100,8 +106,8 @@ function AdminServicosExecucao() {
     ];
   };
 
+  // Filtra serviços em execução por ano e mês (prioriza data_inicio_real)
   const servicosFiltrados = servicos.filter((servico) => {
-    // Usar data_inicio_real se existir, senão usa data_inicio_prevista
     const dataReferencia =
       servico.data_inicio_real || servico.data_inicio_prevista;
     if (!dataReferencia) return true;
@@ -336,7 +342,6 @@ function AdminServicosExecucao() {
                                           {detalhe.tarefas.map((tarefa) => {
                                             const status =
                                               getTarefaStatus(tarefa);
-                                            // Calcular duração real se ambos os timestamps existirem
                                             let duracaoReal = null;
                                             if (
                                               tarefa.data_hora_inicio_real &&
@@ -361,7 +366,6 @@ function AdminServicosExecucao() {
                                                     <p className="font-medium">
                                                       {tarefa.descricao}
                                                     </p>
-                                                    {/* Linha duplicada removida */}
                                                   </div>
                                                   <span
                                                     className={`text-xs px-2 py-0.5 rounded-full ${status.cor}`}
@@ -438,7 +442,7 @@ function AdminServicosExecucao() {
                                                   )}
                                                 </div>
 
-                                                {/* Botões de fotos (usando campos directos da tarefa) */}
+                                                {/* Botões de fotos */}
                                                 <div className="mt-2 flex flex-wrap gap-2">
                                                   {tarefa.foto_antes_url && (
                                                     <button

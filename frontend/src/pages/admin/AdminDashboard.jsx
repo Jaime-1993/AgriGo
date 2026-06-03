@@ -20,6 +20,7 @@ function AdminDashboard() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
 
+  // Carrega indicadores (contagens) e anomalias recentes ao montar o dashboard
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -39,6 +40,7 @@ function AdminDashboard() {
     fetchData();
   }, []);
 
+  // Termina a sessão e redireciona para o login de staff
   const handleLogout = () => {
     logout();
     navigate("/login-staff");

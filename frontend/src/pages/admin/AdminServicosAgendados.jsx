@@ -15,6 +15,7 @@ function AdminServicosAgendados() {
   const [anoSelecionado, setAnoSelecionado] = useState("");
   const [mesSelecionado, setMesSelecionado] = useState("");
 
+  // Carrega a lista de serviços agendados (ordenada por data de início prevista)
   useEffect(() => {
     const fetchServicos = async () => {
       try {
@@ -34,6 +35,7 @@ function AdminServicosAgendados() {
     fetchServicos();
   }, []);
 
+  // Busca detalhes completos de um serviço (tarefas, funcionários, equipamentos, consumíveis) ao expandir
   const buscarDetalhes = async (servicoId) => {
     if (detalhes[servicoId]) return;
     setCarregandoDetalhe((prev) => ({ ...prev, [servicoId]: true }));
@@ -47,11 +49,13 @@ function AdminServicosAgendados() {
     }
   };
 
+  // Retorna lista de anos para o filtro (ano actual e próximos dois anos)
   const getAnosOpcoes = () => {
     const anoAtual = new Date().getFullYear();
     return [anoAtual, anoAtual + 1, anoAtual + 2];
   };
 
+  // Filtra serviços agendados por ano e mês
   const servicosFiltrados = servicos.filter((servico) => {
     const data = new Date(servico.data_inicio_prevista);
     const ano = data.getFullYear();
@@ -61,6 +65,7 @@ function AdminServicosAgendados() {
     return true;
   });
 
+  // Retorna lista de meses para o filtro
   const getMesesOpcoes = () => {
     return [
       "Janeiro",
@@ -210,7 +215,6 @@ function AdminServicosAgendados() {
                               const equipamentos = detalhe.equipamentos || [];
                               const consumiveis = detalhe.consumiveis || [];
 
-                              // Calcular equipamentos com total de horas (a partir das tarefas)
                               const equipamentosMap = new Map();
                               tarefas.forEach((tarefa) => {
                                 const eqId = tarefa.equipamento_id;
@@ -258,7 +262,7 @@ function AdminServicosAgendados() {
                                     </p>
                                   </div>
 
-                                  {/* Datas - apenas previstas */}
+                                  {/* Datas previstas */}
                                   <div>
                                     <h4 className="font-semibold text-gray-800">
                                       Datas
@@ -315,7 +319,7 @@ function AdminServicosAgendados() {
                                     </div>
                                   )}
 
-                                  {/* Consumíveis alocados - quantidade prevista (agrupados e somados) */}
+                                  {/* Consumíveis alocados - quantidade prevista */}
                                   {consumiveis.length > 0 && (
                                     <div>
                                       <h4 className="font-semibold text-gray-800 mb-2">
@@ -328,7 +332,6 @@ function AdminServicosAgendados() {
                                               c.consumivel_nome || c.nome;
                                             const unidade =
                                               c.unidade || "unidades";
-                                            // Converter a quantidade para número (float)
                                             let qtd =
                                               c.quantidade_prevista !==
                                                 undefined &&

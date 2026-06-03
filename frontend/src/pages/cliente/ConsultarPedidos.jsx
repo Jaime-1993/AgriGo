@@ -30,7 +30,6 @@ function ConsultarPedidos() {
   });
   const [enviando, setEnviando] = useState(false);
   const [erroAvaliacao, setErroAvaliacao] = useState("");
-  // Modal para visualizar avaliação existente
   const [modalVerAvaliacao, setModalVerAvaliacao] = useState({
     open: false,
     avaliacao: null,
@@ -49,13 +48,15 @@ function ConsultarPedidos() {
   const [modalAnomalias, setModalAnomalias] = useState({
     open: false,
     titulo: "",
-    anomalias: [], // array de { justificacao, data_hora, foto_url }
+    anomalias: [],
   });
 
+  // Abre o modal com os detalhes de uma avaliação já existente
   const abrirVerAvaliacao = (avaliacao) => {
     setModalVerAvaliacao({ open: true, avaliacao });
   };
 
+  // Abre o modal com as fotos (antes/depois) de uma tarefa
   const abrirModalFotos = (tarefa) => {
     setModalFotos({
       open: true,
@@ -64,10 +65,12 @@ function ConsultarPedidos() {
     });
   };
 
+  // Abre o modal com os detalhes do orçamento e as observações do pedido
   const abrirModalOrcamento = (orcamento, pedidoId, observacoes) => {
     setModalOrcamento({ open: true, orcamento, pedidoId, observacoes });
   };
 
+  // Aprova ou rejeita um orçamento e recarrega a lista de pedidos
   const acaoOrcamento = async (versaoId, acao, pedidoId) => {
     try {
       const body = acao === "rejeitar" ? {} : {};
@@ -77,21 +80,17 @@ function ConsultarPedidos() {
         "success",
       );
 
-      // Recarregar a lista de pedidos para refletir o novo estado (agendado/orçamentado)
       const res = await api.get("/api/pedidos");
       setPedidos(res.data);
 
-      // Limpar os detalhes do pedido para forçar recarga na próxima expansão
       setDetalhes((prev) => {
         const novosDetalhes = { ...prev };
         delete novosDetalhes[pedidoId];
         return novosDetalhes;
       });
 
-      // Fechar o modal de orçamento
       setModalOrcamento({ open: false, orcamento: null, pedidoId: null });
 
-      // Se o pedido estiver expandido, fechá-lo para evitar inconsistência visual
       if (expandedId === pedidoId) {
         setExpandedId(null);
       }
@@ -101,11 +100,13 @@ function ConsultarPedidos() {
     }
   };
 
+  // Exibe uma notificação temporária (sucesso/erro)
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);
   };
 
+  // Carrega a lista de pedidos do cliente ao montar o componente
   useEffect(() => {
     const fetchPedidos = async () => {
       try {
@@ -121,6 +122,7 @@ function ConsultarPedidos() {
     fetchPedidos();
   }, []);
 
+  // Expande um pedido e carrega os detalhes (orçamento, serviço, tarefas, avaliação)
   const handleExpand = async (pedidoId) => {
     if (expandedId === pedidoId) {
       setExpandedId(null);
@@ -144,7 +146,6 @@ function ConsultarPedidos() {
         try {
           const servRes = await api.get(`/api/servicos/pedido/${pedidoId}`);
           servico = servRes.data;
-          // Verificar se existe avaliação
           try {
             const avalRes = await api.get(
               `/api/avaliacoes/servico/${servico.id}`,
@@ -159,7 +160,6 @@ function ConsultarPedidos() {
             }
           }
         } catch (err) {
-          // ignora se serviço não existe
           console.error(err);
         }
 
@@ -181,10 +181,10 @@ function ConsultarPedidos() {
     }
   };
 
+  // Formata data ISO para DD/MM/YYYY (com opção de incluir hora)
   const formatarData = (dataISO, incluirHora = false) => {
     if (!dataISO) return "";
 
-    // Converter "2026-05-10 09:18:00" para "2026-05-10T09:18:00"
     let dataFormatada = dataISO;
     if (
       typeof dataISO === "string" &&
@@ -197,7 +197,6 @@ function ConsultarPedidos() {
     const d = new Date(dataFormatada);
 
     if (isNaN(d.getTime())) {
-      // Se ainda assim for invalido, tenta fazer parse manual
       if (typeof dataISO === "string") {
         const partes = dataISO.split(" ");
         const dataPartes = partes[0].split("-");
@@ -224,6 +223,7 @@ function ConsultarPedidos() {
     return d.toLocaleDateString("pt-PT");
   };
 
+  // Constrói a timeline de eventos (pendente, orçamentado, agendado, em execução, tarefas, concluído)
   const obterEventosTimeline = (pedido, orcamento, servico, tarefas) => {
     const eventos = [
       {
@@ -262,7 +262,6 @@ function ConsultarPedidos() {
         tarefas.forEach((tarefa) => {
           let fotos = [];
 
-          // Se o backend já fornecer um array 'fotos', usá-lo diretamente
           if (
             tarefa.fotos &&
             Array.isArray(tarefa.fotos) &&
@@ -277,7 +276,6 @@ function ConsultarPedidos() {
                 : null,
             }));
           } else {
-            // Fallback: construir a partir dos campos individuais
             if (tarefa.foto_antes_url) {
               let data = null,
                 hora = null;
@@ -310,14 +308,13 @@ function ConsultarPedidos() {
             }
           }
 
-          // ADICIONA A TAREFA SEMPRE (mesmo que fotos esteja vazio)
           eventos.push({
             estado: "Tarefa",
             data: null,
             descricao: tarefa.descricao,
             tarefaId: tarefa.id,
             fotos: fotos,
-            anomalias: tarefa.anomalias || [], // <- anomalias adicionadas
+            anomalias: tarefa.anomalias || [],
           });
         });
       }
@@ -334,6 +331,7 @@ function ConsultarPedidos() {
     return eventos;
   };
 
+  // Abre o modal de avaliação com os itens disponíveis (pré‑preenchidos com 5 estrelas)
   const abrirAvaliacao = async (pedidoId, servicoId) => {
     try {
       const itensRes = await api.get("/api/avaliacoes/itens");
@@ -350,6 +348,7 @@ function ConsultarPedidos() {
     }
   };
 
+  // Atualiza a pontuação de um item no formulário de avaliação
   const handleAvaliacaoChange = (itemId, estrelas) => {
     setAvaliacaoForm((prev) => ({
       ...prev,
@@ -359,6 +358,7 @@ function ConsultarPedidos() {
     }));
   };
 
+  // Submete a avaliação ao backend e actualiza o estado local do pedido
   const submitAvaliacao = async () => {
     setEnviando(true);
     setErroAvaliacao("");
@@ -370,13 +370,11 @@ function ConsultarPedidos() {
         itens: avaliacaoForm.itens,
       });
 
-      // Buscar os dados da avaliação recém-criada
       const avalRes = await api.get(
         `/api/avaliacoes/servico/${modalAvaliacao.servicoId}`,
       );
       const novaAvaliacao = avalRes.data;
 
-      // Actualizar o estado `detalhes` do pedido correspondente
       const pedidoId = modalAvaliacao.pedidoId;
       setDetalhes((prev) => ({
         ...prev,
@@ -388,9 +386,9 @@ function ConsultarPedidos() {
       }));
 
       setSucessoAvaliacao("Avaliação enviada com sucesso!");
-      // Fechar o modal
+
       setModalAvaliacao({ open: false, servicoId: null, pedidoId: null });
-      // Limpar mensagem após 3 segundos
+
       setTimeout(() => setSucessoAvaliacao(""), 3000);
     } catch (err) {
       setErroAvaliacao(err.response?.data?.erro || "Erro ao enviar avaliação.");
@@ -399,6 +397,7 @@ function ConsultarPedidos() {
     }
   };
 
+  // Abre o modal de confirmação para desistir do pedido
   const handleDesistir = (pedidoId) => {
     setModalDesistir({
       open: true,
@@ -406,6 +405,7 @@ function ConsultarPedidos() {
     });
   };
 
+  // Confirma a desistência do pedido e recarrega a lista
   const confirmarDesistir = async () => {
     const { pedidoId } = modalDesistir;
 
@@ -415,18 +415,15 @@ function ConsultarPedidos() {
       setModalDesistir({ open: false, pedidoId: null });
       showToast("Pedido cancelado com sucesso", "success");
 
-      // Recarregar lista de pedidos
       const res = await api.get("/api/pedidos");
       setPedidos(res.data);
 
-      // Limpar os detalhes do pedido para forçar recarga na próxima expansão
       setDetalhes((prev) => {
         const novosDetalhes = { ...prev };
         delete novosDetalhes[pedidoId];
         return novosDetalhes;
       });
 
-      // Se o pedido estiver expandido, fechá‑lo para evitar inconsistência visual
       if (expandedId === pedidoId) {
         setExpandedId(null);
       }
@@ -436,6 +433,7 @@ function ConsultarPedidos() {
     }
   };
 
+  // Abre o modal que lista as anomalias de uma tarefa
   const abrirModalAnomalias = (tarefaNome, anomalias) => {
     setModalAnomalias({
       open: true,
@@ -517,7 +515,6 @@ function ConsultarPedidos() {
                   const servico = extra.servico;
                   const loadingDet = carregandoDetalhe[pedido.id];
 
-                  // Determinar o estado a exibir
                   let estadoExibicao = pedido.estado;
                   if (pedido.estado === "orçamentado") {
                     if (pedido.orcamento_estado === "rejeitado") {
@@ -992,7 +989,7 @@ function ConsultarPedidos() {
               })}
             </div>
 
-            {/* Observações (após itens, antes do total) */}
+            {/* Observações */}
             {modalOrcamento.observacoes && (
               <div className="mt-2 text-sm">
                 <span className="font-semibold">Observações:</span>{" "}

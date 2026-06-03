@@ -25,11 +25,12 @@ function AdminCatalogosEquipamentos() {
     custo_hora: "",
   });
 
+  // Carrega a lista de equipamentos (ordenada por nome) ao montar o componente
   useEffect(() => {
     const fetchEquipamentos = async () => {
       try {
         const res = await api.get("/api/admin/equipamentos");
-        // Ordenar por nome (alfabético)
+
         const equipamentosOrdenados = res.data.sort((a, b) =>
           a.nome.localeCompare(b.nome),
         );
@@ -44,6 +45,7 @@ function AdminCatalogosEquipamentos() {
     fetchEquipamentos();
   }, []);
 
+  // Exibe uma notificação temporária associada a um equipamento específico (ou geral)
   const showToast = (message, type = "success", equipamentoId = null) => {
     setToast({ message, type, equipamentoId });
     setTimeout(
@@ -52,6 +54,7 @@ function AdminCatalogosEquipamentos() {
     );
   };
 
+  // Retorna as classes CSS para a cor do estado de um equipamento
   const getEstadoCor = (estado) => {
     switch (estado) {
       case "operacional":
@@ -65,6 +68,7 @@ function AdminCatalogosEquipamentos() {
     }
   };
 
+  // Guarda as alterações de um equipamento (nome, descrição, estado, custo hora)
   const guardarEquipamento = async (equipamentoId) => {
     if (!equipamentoEditando.nome.trim()) {
       showToast("O nome do equipamento é obrigatório.", "error", equipamentoId);
@@ -91,7 +95,6 @@ function AdminCatalogosEquipamentos() {
         custo_hora: equipamentoEditando.custo_hora,
       });
 
-      // Recarregar lista
       const res = await api.get("/api/admin/equipamentos");
       const equipamentosOrdenados = res.data.sort((a, b) =>
         a.nome.localeCompare(b.nome),
@@ -115,11 +118,11 @@ function AdminCatalogosEquipamentos() {
     }
   };
 
+  // Elimina um equipamento (apenas se não estiver associado a tarefas)
   const eliminarEquipamento = async (equipamentoId) => {
     try {
       await api.delete(`/api/admin/equipamentos/${equipamentoId}`);
 
-      // Recarregar lista
       const res = await api.get("/api/admin/equipamentos");
       const equipamentosOrdenados = res.data.sort((a, b) =>
         a.nome.localeCompare(b.nome),
@@ -139,8 +142,8 @@ function AdminCatalogosEquipamentos() {
     }
   };
 
+  // Cria um novo equipamento e recarrega a lista
   const criarEquipamento = async () => {
-    // Validação
     if (!novoEquipamentoForm.nome.trim()) {
       showToast("O nome do equipamento é obrigatório.", "error");
       return;
@@ -162,10 +165,8 @@ function AdminCatalogosEquipamentos() {
         custo_hora: novoEquipamentoForm.custo_hora,
       });
 
-      // Fechar modal
       setModalNovo({ open: false });
 
-      // Limpar formulário
       setNovoEquipamentoForm({
         nome: "",
         descricao: "",
@@ -173,7 +174,6 @@ function AdminCatalogosEquipamentos() {
         custo_hora: "",
       });
 
-      // Recarregar lista
       const res = await api.get("/api/admin/equipamentos");
       const equipamentosOrdenados = res.data.sort((a, b) =>
         a.nome.localeCompare(b.nome),
@@ -254,7 +254,7 @@ function AdminCatalogosEquipamentos() {
               </p>
             ) : (
               <div className="space-y-2">
-                {/* Lista de equipamentos - Fase 1 */}
+                {/* Lista de equipamentos */}
                 <div className="space-y-2">
                   {equipamentos.map((equipamento) => {
                     const isExpanded = expandedId === equipamento.id;
@@ -314,7 +314,6 @@ function AdminCatalogosEquipamentos() {
                               )}
 
                             {editandoId === equipamento.id ? (
-                              // Modo edição
                               <div className="space-y-3">
                                 <div>
                                   <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -426,7 +425,6 @@ function AdminCatalogosEquipamentos() {
                                 </div>
                               </div>
                             ) : (
-                              // Modo visual (código existente)
                               <div className="space-y-2">
                                 {equipamento.descricao && (
                                   <p className="text-sm text-gray-600">

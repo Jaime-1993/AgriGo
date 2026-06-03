@@ -14,6 +14,7 @@ function AdminPedidos() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
 
+  // Carrega os indicadores (pendentes, aguardam aprovação, rejeitados) ao montar o componente
   useEffect(() => {
     const fetchIndicadores = async () => {
       try {
@@ -74,7 +75,6 @@ function AdminPedidos() {
               <p className="text-center text-gray-500">A carregar...</p>
             ) : (
               <>
-                {/* Três cartões lado a lado (desktop) */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="bg-stone-100 p-4 rounded-xl shadow text-center">
                     <div className="text-3xl font-bold text-stone-800">
@@ -102,7 +102,6 @@ function AdminPedidos() {
                   </div>
                 </div>
 
-                {/* Três botões lado a lado (desktop) */}
                 <div className="flex flex-col sm:flex-row gap-4 mt-4">
                   <button
                     onClick={() => navigate("/administrador/pedidos/pendentes")}

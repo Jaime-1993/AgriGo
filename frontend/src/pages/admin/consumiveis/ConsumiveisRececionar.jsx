@@ -19,16 +19,18 @@ function ConsumiveisRececionar() {
   });
   const [produtoIdParaNovo, setProdutoIdParaNovo] = useState(null);
 
+  // Exibe uma notificação temporária (sucesso/erro)
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);
   };
 
+  // Carrega a lista de consumíveis (ordenada por nome) ao montar o componente
   useEffect(() => {
     const fetchConsumiveis = async () => {
       try {
         const res = await api.get("/api/admin/consumiveis");
-        // Ordenar por nome (alfabético)
+
         const consumiveisOrdenados = res.data.sort((a, b) =>
           a.nome.localeCompare(b.nome),
         );
@@ -43,15 +45,12 @@ function ConsumiveisRececionar() {
     fetchConsumiveis();
   }, []);
 
-  useEffect(() => {
-    console.log("Produtos atualizados:", produtos);
-  }, [produtos]);
-
+  // Adiciona uma nova linha vazia à tabela de produtos da encomenda
   const adicionarLinhaProduto = () => {
     setProdutos([
       ...produtos,
       {
-        id: Date.now(), // ID temporário
+        id: Date.now(),
         consumivel_id: "",
         nome: "",
         unidade: "",
@@ -62,16 +61,19 @@ function ConsumiveisRececionar() {
     ]);
   };
 
+  // Remove uma linha da tabela de produtos pelo ID temporário
   const removerLinhaProduto = (id) => {
     setProdutos(produtos.filter((p) => p.id !== id));
   };
 
+  // Atualiza um campo específico de uma linha da tabela de produtos
   const atualizarProduto = (id, campo, valor) => {
     setProdutos((prevProdutos) =>
       prevProdutos.map((p) => (p.id === id ? { ...p, [campo]: valor } : p)),
     );
   };
 
+  // Preenche os dados do produto (nome, unidade, stock) ao selecionar um consumível existente
   const handleProdutoChange = (id, consumivelId) => {
     const produtoSelecionado = consumiveis.find(
       (c) => c.id === parseInt(consumivelId),
@@ -93,6 +95,7 @@ function ConsumiveisRececionar() {
     }
   };
 
+  // Cria um novo produto e, se solicitado, associa-o à linha activa da tabela
   const criarNovoProduto = async () => {
     if (!novoProdutoForm.nome.trim()) {
       showToast("O nome do produto é obrigatório.", "error");
@@ -110,13 +113,11 @@ function ConsumiveisRececionar() {
 
       const novoProduto = res.data;
 
-      // Adicionar à lista de consumíveis
       setConsumiveis((prev) => {
         const novos = [...prev, novoProduto];
         return novos.sort((a, b) => a.nome.localeCompare(b.nome));
       });
 
-      // Se veio de uma linha específica, preencher essa linha com o novo produto
       if (produtoIdParaNovo) {
         setProdutos((prevProdutos) =>
           prevProdutos.map((p) =>
@@ -133,7 +134,6 @@ function ConsumiveisRececionar() {
         );
       }
 
-      // Fechar modal e limpar
       setModalNovoProduto({ open: false });
       setNovoProdutoForm({ nome: "", unidade: "litro" });
       setProdutoIdParaNovo(null);
@@ -144,6 +144,7 @@ function ConsumiveisRececionar() {
     }
   };
 
+  // Regista uma encomenda (vários produtos) e redirecciona para a listagem de consumíveis
   const registarEncomenda = async () => {
     if (!fatura.trim()) {
       showToast("O número da fatura é obrigatório.", "error");
@@ -168,7 +169,6 @@ function ConsumiveisRececionar() {
         const quantidadeNum = parseFloat(produto.quantidade) || 0;
         const custoNum = parseFloat(produto.custo_unitario) || 0;
 
-        // APENAS o POST no movimento - o backend atualiza o stock automaticamente
         await api.post("/api/admin/movimentos-stock", {
           consumivelId: produto.consumivel_id,
           quantidade: quantidadeNum,
@@ -414,6 +414,7 @@ function ConsumiveisRececionar() {
                 </button>
               </div>
             </div>
+
             {/* Modal Novo Produto */}
             {modalNovoProduto.open && (
               <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">

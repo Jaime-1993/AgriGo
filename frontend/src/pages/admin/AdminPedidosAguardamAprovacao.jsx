@@ -16,6 +16,7 @@ function AdminPedidosAguardamAprovacao() {
   });
   const [toast, setToast] = useState({ message: "", type: "" });
 
+  // Carrega a lista de pedidos com orçamento enviado ainda não aprovado/rejeitado
   useEffect(() => {
     const fetchPedidos = async () => {
       try {
@@ -31,6 +32,7 @@ function AdminPedidosAguardamAprovacao() {
     fetchPedidos();
   }, []);
 
+  // Formata data ISO para DD/MM/YYYY (com opção de incluir hora)
   const formatarData = (dataISO, incluirHora = false) => {
     if (!dataISO) return "";
     const d = new Date(dataISO);
@@ -46,6 +48,7 @@ function AdminPedidosAguardamAprovacao() {
     return d.toLocaleDateString("pt-PT");
   };
 
+  // Abre o modal de confirmação para arquivar um pedido
   const handleArquivar = (pedidoId) => {
     setModalArquivar({
       open: true,
@@ -53,6 +56,7 @@ function AdminPedidosAguardamAprovacao() {
     });
   };
 
+  // Confirma o arquivamento do pedido e recarrega a lista
   const confirmarArquivar = async () => {
     const { pedidoId } = modalArquivar;
 
@@ -65,7 +69,6 @@ function AdminPedidosAguardamAprovacao() {
 
       showToast("Pedido arquivado com sucesso", "success");
 
-      // Recarregar lista de pedidos
       const res = await api.get("/api/pedidos/admin/orcamentos-pendentes");
       setPedidos(res.data);
     } catch (err) {
@@ -74,6 +77,7 @@ function AdminPedidosAguardamAprovacao() {
     }
   };
 
+  // Exibe uma notificação temporária (sucesso/erro)
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);

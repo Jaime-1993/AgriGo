@@ -13,6 +13,7 @@ function FuncionarioDashboard() {
 
   const user = JSON.parse(localStorage.getItem("user") || "{}");
 
+  // Carrega próximo serviço e total de agendados ao montar o componente
   useEffect(() => {
     const fetchDados = async () => {
       try {
@@ -38,19 +39,16 @@ function FuncionarioDashboard() {
     navigate("/login-staff");
   };
 
-  // Determinar se o botão deve estar habilitado e os textos
   let botaoEsquerdoHabilitado = false;
   let tituloEsquerdo = "Iniciar Serviço";
   let subtituloEsquerdo = "Começar jornada de trabalho";
 
   if (proximoServico) {
     if (proximoServico.estado === "em execução") {
-      // Serviço em execução: sempre pode continuar
       botaoEsquerdoHabilitado = true;
       tituloEsquerdo = "Continuar Serviço";
       subtituloEsquerdo = "Continuar trabalho em andamento";
     } else {
-      // Serviço agendado: só pode iniciar na data prevista ou após
       const hoje = new Date().toISOString().slice(0, 10);
       const dataServico = proximoServico.data;
       if (dataServico && dataServico <= hoje) {

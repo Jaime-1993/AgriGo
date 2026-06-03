@@ -1,49 +1,64 @@
-import { useState, useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
-import AuthContext from '../contexts/AuthContext';
-import fundo from '../assets/fundo.jpg';
+import { useState, useContext } from "react";
+import { useNavigate } from "react-router-dom";
+import AuthContext from "../contexts/AuthContext";
+import fundo from "../assets/fundo.jpg";
 
 function Login() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [erro, setErro] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [erro, setErro] = useState("");
   const { login } = useContext(AuthContext);
   const navigate = useNavigate();
 
+  // Autentica o cliente e redireciona para o dashboard
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setErro('');
+    setErro("");
     try {
-      await login(email, password, 'cliente');
-      navigate('/cliente');
+      await login(email, password, "cliente");
+      navigate("/cliente");
     } catch (err) {
-      const mensagem = err.response?.data?.erro || 'Erro no login. Tente novamente.';
+      const mensagem =
+        err.response?.data?.erro || "Erro no login. Tente novamente.";
       setErro(mensagem);
     }
   };
 
   const handleRegisto = () => {
-    navigate('/registo');
+    navigate("/registo");
   };
 
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${fundo})`, backgroundAttachment: 'fixed' }}
+      style={{
+        backgroundImage: `url(${fundo})`,
+        backgroundAttachment: "fixed",
+      }}
     >
       <div className="absolute inset-0 bg-black/50"></div>
 
       <div className="relative z-10 flex flex-col items-center justify-start pt-16 pb-8 px-4">
         <div className="text-center mb-4">
-          <h1 className="text-5xl md:text-6xl font-bold text-white drop-shadow-lg">AgriGo</h1>
-          <p className="text-xl md:text-2xl text-white/90 mt-2 drop-shadow">Gestão de Serviços Agrícolas</p>
+          <h1 className="text-5xl md:text-6xl font-bold text-white drop-shadow-lg">
+            AgriGo
+          </h1>
+          <p className="text-xl md:text-2xl text-white/90 mt-2 drop-shadow">
+            Gestão de Serviços Agrícolas
+          </p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm mt-6">
           <form onSubmit={handleSubmit} className="space-y-4">
-            {erro && <div className="bg-red-100 text-red-700 p-2 rounded text-sm">{erro}</div>}
+            {erro && (
+              <div className="bg-red-100 text-red-700 p-2 rounded text-sm">
+                {erro}
+              </div>
+            )}
             <div>
-              <label className="block text-gray-700 font-medium mb-1">Email</label>
+              <label className="block text-gray-700 font-medium mb-1">
+                Email
+              </label>
               <input
                 type="email"
                 placeholder="seu@email.com"
@@ -54,7 +69,9 @@ function Login() {
               />
             </div>
             <div>
-              <label className="block text-gray-700 font-medium mb-1">Password</label>
+              <label className="block text-gray-700 font-medium mb-1">
+                Password
+              </label>
               <input
                 type="password"
                 placeholder="********"
@@ -82,7 +99,8 @@ function Login() {
           </form>
           <p className="text-xs text-center text-gray-500 mt-6 pt-2 border-t border-gray-200">
             Protótipo académico desenvolvido no âmbito do projeto final de curso
-            de Licenciatura em Engenharia Informática para a Universidade Aberta.
+            de Licenciatura em Engenharia Informática para a Universidade
+            Aberta.
           </p>
         </div>
       </div>

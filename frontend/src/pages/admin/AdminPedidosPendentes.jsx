@@ -4,6 +4,7 @@ import api from "../../services/api";
 import fundo from "../../assets/fundo.jpg";
 import logo from "../../assets/logo.png";
 
+// Extrai serviço personalizado (Outro) das observações do pedido
 function extrairOutroServico(observacoes) {
   if (!observacoes) return null;
   const regex = /Outro serviço:\s*(.*?)\s*Quantidade:\s*([\d.]+)\s*m²/i;
@@ -33,6 +34,7 @@ function AdminPedidosPendentes() {
   const [carregandoModal, setCarregandoModal] = useState(false);
   const [toast, setToast] = useState({ message: "", type: "" });
 
+  // Carrega a lista de pedidos pendentes de orçamento ao montar o componente
   useEffect(() => {
     const fetchPedidos = async () => {
       try {
@@ -48,6 +50,7 @@ function AdminPedidosPendentes() {
     fetchPedidos();
   }, []);
 
+  // Carrega o catálogo de serviços parametrizados (usado no modal de orçamento)
   useEffect(() => {
     const fetchServicos = async () => {
       try {
@@ -60,18 +63,18 @@ function AdminPedidosPendentes() {
     fetchServicos();
   }, []);
 
-  // Buscar tarefas de um serviço parametrizado
+  // Obtém a lista de tarefas associadas a um serviço parametrizado (para o orçamento)
   const buscarTarefasServico = async (servicoId) => {
     try {
       const res = await api.get(`/api/servicos-param/${servicoId}/tarefas`);
-      return res.data; // retorna array de tarefas com nome, duracao_estimada_horas, custo_estimado
+      return res.data;
     } catch (err) {
       console.error(`Erro ao buscar tarefas do serviço ${servicoId}`, err);
       return [];
     }
   };
 
-  // Abrir modal e carregar dados do pedido (com tarefas)
+  // Abre o modal de criação de orçamento e carrega os serviços do pedido com as respectivas tarefas
   const abrirModalOrcamento = async (pedido) => {
     setCarregandoModal(true);
     const itens = [];
@@ -84,7 +87,6 @@ function AdminPedidosPendentes() {
         duracao_por_m2: parseFloat(t.duracao_estimada_horas),
         custo_por_m2: parseFloat(t.custo_estimado),
       }));
-      // Calcular duraçao e custo por m²
       for (const t of tarefasDetalhadas) {
         duracaoTotalServico += t.duracao_por_m2;
         custoTotalSugerido += t.custo_por_m2;
@@ -101,7 +103,6 @@ function AdminPedidosPendentes() {
       });
     }
 
-    // Adicionar "Outro" se existir nas observações
     const outro = extrairOutroServico(pedido.observacoes);
     if (outro) {
       itens.push({
@@ -121,16 +122,15 @@ function AdminPedidosPendentes() {
     setCarregandoModal(false);
   };
 
-  // Atualizar quantidade de um serviço (recalcula subtotal sugerido e reseta para esse valor)
+  // Atualiza a quantidade (m²) de um item do orçamento e recalcula o subtotal sugerido
   const handleQuantidadeChange = (index, novaQuantidade) => {
     const novosItens = [...itensOrcamento];
     const item = novosItens[index];
     if (item.isOutro) {
       item.quantidade = novaQuantidade;
-      item.subtotal = 0; // ou mantém 0, o admin edita
+      item.subtotal = 0;
     } else {
       item.quantidade = novaQuantidade;
-      // recalcular subtotal sugerido com base nas tarefas
       let custoTotalSugerido = 0;
       for (const t of item.tarefas) {
         custoTotalSugerido += t.custo_por_m2;
@@ -140,25 +140,26 @@ function AdminPedidosPendentes() {
     setItensOrcamento(novosItens);
   };
 
-  // Editar subtotal manualmente
+  // Atualiza manualmente o subtotal de um item do orçamento
   const handleSubtotalChange = (index, novoSubtotal) => {
     const novosItens = [...itensOrcamento];
     novosItens[index].subtotal = parseFloat(novoSubtotal);
     setItensOrcamento(novosItens);
   };
 
+  // Atualiza a duração (horas) de um serviço personalizado no orçamento
   const handleDuracaoChange = (index, novaDuracao) => {
     const novosItens = [...itensOrcamento];
     novosItens[index].duracao = parseFloat(novaDuracao);
     setItensOrcamento(novosItens);
   };
 
-  // Remover um serviço
+  // Remove um item do orçamento
   const handleRemoveItem = (index) => {
     setItensOrcamento((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Adicionar um novo serviço (do catálogo)
+  // Adiciona um novo serviço (do catálogo) ao orçamento, evitando duplicados
   const handleAddServico = async () => {
     if (!novoServicoSelecionado) return;
     const servico = servicosCatalogo.find(
@@ -166,7 +167,6 @@ function AdminPedidosPendentes() {
     );
     if (!servico) return;
 
-    // VERIFICAR SE JÁ EXISTE NA LISTA
     const jaExiste = itensOrcamento.some(
       (item) => item.servico_id === servico.id,
     );
@@ -179,7 +179,6 @@ function AdminPedidosPendentes() {
       return;
     }
 
-    // Se for o serviço personalizado (id=999), tratar como "Outro"
     if (servico.id === 999) {
       const novoItem = {
         servico_id: 999,
@@ -196,7 +195,6 @@ function AdminPedidosPendentes() {
       return;
     }
 
-    // Para os restantes serviços, buscar tarefas e criar item normal
     const tarefas = await buscarTarefasServico(servico.id);
     let duracaoTotalServico = 0;
     let custoTotalSugerido = 0;
@@ -223,12 +221,12 @@ function AdminPedidosPendentes() {
     setNovoServicoSelecionado("");
   };
 
-  // Calcular total geral
+  // Calcula o valor total do orçamento (soma dos subtotais)
   const calcularTotalGeral = () => {
     return itensOrcamento.reduce((acc, item) => acc + (item.subtotal || 0), 0);
   };
 
-  // Calcular duração total estimada (em horas)
+  // Calcula a duração total estimada do orçamento (em horas)
   const calcularDuracaoTotal = () => {
     let totalHoras = 0;
     for (const item of itensOrcamento) {
@@ -241,21 +239,21 @@ function AdminPedidosPendentes() {
     return totalHoras;
   };
 
+  // Envia o orçamento para o backend (cria nova versão) e actualiza a lista de pedidos pendentes
   const handleEnviarOrcamento = async () => {
     try {
       const payload = {
         pedidoId: modalOrcamento.pedido.id,
         duracaoEstimadaHoras: calcularDuracaoTotal(),
         itens: itensOrcamento.map((item) => {
-          // Para serviço personalizado (id=999)
           if (item.isOutro || item.servico_id === 999) {
             return {
               servico_parametrizado_id: 999,
-              quantidade: item.duracao, // duração em horas (campo que o admin editou)
+              quantidade: item.duracao,
               preco_unitario: item.subtotal / item.duracao,
             };
           }
-          // Para serviços normais
+
           return {
             servico_parametrizado_id: item.servico_id,
             quantidade: item.quantidade,
@@ -267,7 +265,7 @@ function AdminPedidosPendentes() {
       showToast("Orçamento enviado com sucesso!", "success");
       setTimeout(() => setToast({ message: "", type: "" }), 3000);
       setModalOrcamento({ open: false, pedido: null });
-      // Recarregar lista de pedidos pendentes
+
       const res = await api.get("/api/pedidos/admin?estado=pendente");
       setPedidos(res.data);
     } catch (err) {
@@ -278,6 +276,7 @@ function AdminPedidosPendentes() {
     }
   };
 
+  // Formata data ISO para DD/MM/YYYY (com opção de incluir hora)
   const formatarData = (dataISO, incluirHora = false) => {
     if (!dataISO) return "";
     const d = new Date(dataISO);
@@ -293,6 +292,7 @@ function AdminPedidosPendentes() {
     return d.toLocaleDateString("pt-PT");
   };
 
+  // Exibe uma notificação temporária (erro/sucesso)
   const showToast = (message, type = "error") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);

@@ -16,7 +16,6 @@ function LoginStaff() {
     setErro("");
     try {
       await login(email, password, perfil);
-      // redireciona para o dashboard conforme o perfil
       navigate(`/${perfil}`);
     } catch (err) {
       const mensagem =
@@ -28,7 +27,10 @@ function LoginStaff() {
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${fundo})`, backgroundAttachment: 'fixed' }}
+      style={{
+        backgroundImage: `url(${fundo})`,
+        backgroundAttachment: "fixed",
+      }}
     >
       <div className="absolute inset-0 bg-black/50"></div>
 

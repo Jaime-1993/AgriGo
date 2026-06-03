@@ -20,11 +20,9 @@ function AdminAgendarServico() {
     pedidoId: null,
     payload: null,
   });
-
-  // Estado para os dados de agendamento de cada pedido/tarefa
-  // Estrutura: agendamento[pedidoId][tarefaId] = { data, horaInicio, horaFim, funcionario_id, equipamento_id, consumiveis }
   const [agendamento, setAgendamento] = useState({});
 
+  // Carrega listas de funcionários, equipamentos e consumíveis ao montar o componente
   useEffect(() => {
     const fetchFuncionarios = async () => {
       try {
@@ -55,6 +53,7 @@ function AdminAgendarServico() {
     fetchConsumiveis();
   }, []);
 
+  // Carrega pedidos aprovados sem serviço e inicializa a estrutura de agendamento (tarefas, durações)
   useEffect(() => {
     const fetchPedidos = async () => {
       try {
@@ -66,15 +65,12 @@ function AdminAgendarServico() {
         for (let pedido of res.data) {
           novoAgendamento[pedido.id] = {};
 
-          // Acumular quantidades por serviço
           const quantidadesPorServico = {};
           for (let servico of pedido.servicos || []) {
             const id = servico.servico_parametrizado_id;
             const quantidade = parseFloat(servico.quantidade);
 
             if (id === 999) {
-              // Serviço personalizado: somar as durações? Ou guardar a primeira?
-              // Por agora, vamos somar (caso haja múltiplos)
               if (!quantidadesPorServico[id]) {
                 quantidadesPorServico[id] = {
                   servicoId: id,
@@ -95,17 +91,15 @@ function AdminAgendarServico() {
             }
           }
 
-          // Buscar tarefas para cada serviço (uma vez por serviço)
           for (let item of Object.values(quantidadesPorServico)) {
             const servicoId = item.servicoId;
             const quantidadeTotal = item.quantidade;
 
             if (servicoId === 999) {
-              // Serviço personalizado: criar tarefa manualmente (não buscar da API)
               const tarefaPersonalizada = {
                 id: 999,
                 nome: "Tarefa personalizada",
-                duracao_estimada_horas: quantidadeTotal, // quantidade já é a duração em horas
+                duracao_estimada_horas: quantidadeTotal,
               };
 
               novoAgendamento[pedido.id][999] = {
@@ -121,7 +115,6 @@ function AdminAgendarServico() {
                 consumiveis: [],
               };
             } else {
-              // Serviços normais: buscar tarefas da API
               try {
                 const tarefasRes = await api.get(
                   `/api/servicos-param/${servicoId}/tarefas`,
@@ -163,12 +156,14 @@ function AdminAgendarServico() {
     fetchPedidos();
   }, []);
 
+  // Formata data ISO para DD/MM/YYYY
   const formatarData = (dataISO) => {
     if (!dataISO) return "";
     const d = new Date(dataISO);
     return d.toLocaleDateString("pt-PT");
   };
 
+  // Actualiza um campo (data, hora, funcionário, equipamento) de uma tarefa no estado de agendamento
   const handleAgendamentoChange = (pedidoId, tarefaId, campo, valor) => {
     setAgendamento((prev) => ({
       ...prev,
@@ -182,6 +177,7 @@ function AdminAgendarServico() {
     }));
   };
 
+  // Valida os dados do agendamento (datas, horários, conflitos) e, se ok, abre modal de confirmação
   const handleAgendar = async (pedidoId) => {
     const tarefasData = Object.values(agendamento[pedidoId]);
 
@@ -423,7 +419,7 @@ function AdminAgendarServico() {
     }
   };
 
-  // Função para formatar duração de forma legível
+  // Formata duração em horas para texto legível (minutos/horas)
   const formatarDuracao = (horas) => {
     if (!horas || horas === 0) return "0 horas";
     if (horas < 0.1) return `${Math.round(horas * 60)} minutos`;
@@ -432,6 +428,7 @@ function AdminAgendarServico() {
     return `${horas.toFixed(1)} horas`;
   };
 
+  // Adiciona um consumível à lista de uma tarefa (com quantidade inicial 1)
   const adicionarConsumivel = (pedidoId, tarefaId, consumivelId) => {
     const consumivel = consumiveis.find((c) => c.id === parseInt(consumivelId));
     if (!consumivel) return;
@@ -440,7 +437,6 @@ function AdminAgendarServico() {
       const tarefa = prev[pedidoId]?.[tarefaId];
       const consumiveisAtuais = tarefa?.consumiveis || [];
 
-      // Verificar se já foi adicionado
       if (consumiveisAtuais.some((c) => c.id === consumivel.id)) return prev;
 
       const novoConsumivel = {
@@ -463,6 +459,7 @@ function AdminAgendarServico() {
     });
   };
 
+  // Remove um consumível da lista de uma tarefa
   const removerConsumivel = (pedidoId, tarefaId, consumivelId) => {
     setAgendamento((prev) => ({
       ...prev,
@@ -479,6 +476,7 @@ function AdminAgendarServico() {
     }));
   };
 
+  // Actualiza a quantidade de um consumível na lista de uma tarefa
   const alterarQuantidadeConsumivel = (
     pedidoId,
     tarefaId,
@@ -502,12 +500,11 @@ function AdminAgendarServico() {
     }));
   };
 
+  // Confirma o agendamento, envia o payload para criar o serviço e remove o pedido da lista
   const confirmarAgendamento = async () => {
     const { pedidoId, payload } = modalResumo;
 
     try {
-      // O payload já deve estar no formato correto com data_hora_inicio e data_hora_fim
-      // (foi construído assim em handleAgendar)
       await api.post("/api/servicos", payload);
       showToast("Serviço agendado com sucesso!", "success");
       setPedidos((prev) => prev.filter((p) => p.id !== pedidoId));
@@ -559,6 +556,7 @@ function AdminAgendarServico() {
     }
   };
 
+  // Exibe uma notificação temporária (sucesso/erro)
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);
@@ -841,8 +839,6 @@ function AdminAgendarServico() {
                                         </div>
 
                                         {/* Consumíveis */}
-                                        {/* Consumíveis - secção separada */}
-                                        {/* Consumíveis - Dropdown (dentro do flex-wrap, ao lado do equipamento) */}
                                         <div className="w-full sm:flex-1 sm:min-w-[150px]">
                                           <label className="block text-xs text-gray-500">
                                             Consumíveis
@@ -883,7 +879,6 @@ function AdminAgendarServico() {
                                         </div>
                                       </div>
 
-                                      {/* Lista de consumíveis adicionados (fora do flex-wrap, ocupando toda a largura) */}
                                       {tarefa.consumiveis?.length > 0 && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
                                           {tarefa.consumiveis.map((c) => (
@@ -1009,7 +1004,6 @@ function AdminAgendarServico() {
                       <span className="font-semibold">Telefone:</span>{" "}
                       {pedido.cliente_telefone}
                     </p>
-                    {/* Observações do pedido (inclui serviço personalizado) */}
                     {pedido.observacoes && (
                       <p>
                         <span className="font-semibold">Observações:</span>{" "}

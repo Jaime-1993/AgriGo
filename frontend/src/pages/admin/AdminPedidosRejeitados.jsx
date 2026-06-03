@@ -4,6 +4,7 @@ import api from "../../services/api";
 import fundo from "../../assets/fundo.jpg";
 import logo from "../../assets/logo.png";
 
+// Extrai serviço personalizado (Outro) das observações do pedido
 function extrairOutroServico(observacoes) {
   if (!observacoes) return null;
   const regex = /Outro serviço:\s*(.*?)\s*Quantidade:\s*([\d.]+)\s*m²/i;
@@ -41,6 +42,7 @@ function AdminPedidosRejeitados() {
     pedidoId: null,
   });
 
+  // Carrega a lista de pedidos com orçamento rejeitado (sem nova versão)
   useEffect(() => {
     const fetchPedidos = async () => {
       try {
@@ -56,6 +58,7 @@ function AdminPedidosRejeitados() {
     fetchPedidos();
   }, []);
 
+  // Carrega o catálogo de serviços parametrizados (usado no modal de orçamento)
   useEffect(() => {
     const fetchServicos = async () => {
       try {
@@ -68,6 +71,7 @@ function AdminPedidosRejeitados() {
     fetchServicos();
   }, []);
 
+  // Obtém a lista de tarefas associadas a um serviço parametrizado (para o orçamento)
   const buscarTarefasServico = async (servicoId) => {
     try {
       const res = await api.get(`/api/servicos-param/${servicoId}/tarefas`);
@@ -78,6 +82,7 @@ function AdminPedidosRejeitados() {
     }
   };
 
+  // Abre o modal de criação de orçamento e carrega os serviços do pedido com as respectivas tarefas
   const abrirModalOrcamento = async (pedido) => {
     setCarregandoModal(true);
     const itensBase = [];
@@ -127,6 +132,7 @@ function AdminPedidosRejeitados() {
     setCarregandoModal(false);
   };
 
+  // Adiciona um novo serviço (do catálogo) ao orçamento, evitando duplicados
   const handleAddServico = async () => {
     if (!novoServicoSelecionado) return;
     const servico = servicosCatalogo.find(
@@ -192,10 +198,12 @@ function AdminPedidosRejeitados() {
     setNovaQuantidade(1);
   };
 
+  // Remove um item do orçamento
   const handleRemoveItem = (index) => {
     setItensOrcamento((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // Atualiza a quantidade (m²) de um item do orçamento e recalcula o subtotal sugerido
   const handleQuantidadeChange = (index, novaQuantidade) => {
     const novosItens = [...itensOrcamento];
     const item = novosItens[index];
@@ -208,28 +216,31 @@ function AdminPedidosRejeitados() {
       for (const t of item.tarefas) {
         custoTotalSugerido += t.custo_por_m2;
       }
-      // LINHA CRÍTICA – atualiza o subtotal
       item.subtotal = novaQuantidade * custoTotalSugerido;
     }
     setItensOrcamento(novosItens);
   };
 
+  // Atualiza manualmente o subtotal de um item do orçamento
   const handleSubtotalChange = (index, novoSubtotal) => {
     const novosItens = [...itensOrcamento];
     novosItens[index].subtotal = parseFloat(novoSubtotal);
     setItensOrcamento(novosItens);
   };
 
+  // Atualiza a duração (horas) de um serviço personalizado no orçamento
   const handleDuracaoChange = (index, novaDuracao) => {
     const novosItens = [...itensOrcamento];
     novosItens[index].duracao = parseFloat(novaDuracao);
     setItensOrcamento(novosItens);
   };
 
+  // Calcula o valor total do orçamento (soma dos subtotais)
   const calcularTotal = () => {
     return itensOrcamento.reduce((acc, item) => acc + (item.subtotal || 0), 0);
   };
 
+  // Calcula a duração total estimada do orçamento (em horas)
   const calcularDuracaoTotal = () => {
     let totalHoras = 0;
     for (const item of itensOrcamento) {
@@ -242,6 +253,7 @@ function AdminPedidosRejeitados() {
     return totalHoras;
   };
 
+  // Envia o orçamento para o backend (cria nova versão) e actualiza a lista de pedidos rejeitados
   const handleEnviarOrcamento = async () => {
     try {
       const payload = {
@@ -275,6 +287,7 @@ function AdminPedidosRejeitados() {
     }
   };
 
+  // Formata data ISO para DD/MM/YYYY (com opção de incluir hora)
   const formatarData = (dataISO, incluirHora = false) => {
     if (!dataISO) return "";
     const d = new Date(dataISO);
@@ -290,11 +303,13 @@ function AdminPedidosRejeitados() {
     return d.toLocaleDateString("pt-PT");
   };
 
+  // Exibe uma notificação temporária (erro/sucesso)
   const showToast = (message, type = "error") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);
   };
 
+  // Busca o histórico de todas as versões de orçamento de um pedido
   const buscarHistoricoOrcamentos = async (pedidoId) => {
     if (versoesOrcamento[pedidoId]) return;
     try {
@@ -311,16 +326,17 @@ function AdminPedidosRejeitados() {
     }
   };
 
+  // Abre o modal de confirmação para arquivar um pedido
   const handleArquivar = (pedidoId) => {
     setModalArquivar({ open: true, pedidoId });
   };
 
+  // Confirma o arquivamento do pedido (motivo rejeição) e recarrega a lista
   const confirmarArquivar = async () => {
     const { pedidoId } = modalArquivar;
     if (!pedidoId) return;
 
     try {
-      // Usar motivo "rejeicao" para orçamentos rejeitados
       await api.put(`/api/pedidos/${pedidoId}/arquivar`, {
         motivo: "rejeicao",
       });
@@ -328,7 +344,6 @@ function AdminPedidosRejeitados() {
       setModalArquivar({ open: false, pedidoId: null });
       showToast("Pedido arquivado com sucesso", "success");
 
-      // Recarregar a lista de orçamentos rejeitados
       const res = await api.get("/api/pedidos/admin/orcamentos-rejeitados");
       setPedidos(res.data);
     } catch (err) {
@@ -599,7 +614,7 @@ function AdminPedidosRejeitados() {
         </div>
       </div>
 
-      {/* Modal de criação de orçamento (igual ao dos pendentes) */}
+      {/* Modal de criação de orçamento */}
       {modalOrcamento.open && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl max-w-4xl w-full p-6 max-h-[90vh] overflow-auto">

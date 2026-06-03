@@ -7,7 +7,6 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import api from "../../services/api";
 
-// Corrigir ícones do Leaflet (problema comum com Webpack/Vite)
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl:
@@ -70,17 +69,15 @@ function CriarPedido() {
   const [morada, setMorada] = useState("");
   const [carregandoMorada, setCarregandoMorada] = useState(false);
 
-  // Buscar serviços parametrizados (endpoint público – ajustar backend)
+  // Carrega a lista de serviços parametrizados (exclui o serviço personalizado 999)
   useEffect(() => {
     const fetchServicos = async () => {
       try {
         const response = await api.get("/api/servicos-param");
-        // Filtrar para remover o serviço personalizado (id=999)
         const servicosFiltrados = response.data.filter((s) => s.id !== 999);
         setServicos(servicosFiltrados);
       } catch (err) {
         console.error(err);
-        // Fallback para dados estáticos
         setServicos([
           {
             id: 1,
@@ -99,6 +96,7 @@ function CriarPedido() {
     fetchServicos();
   }, []);
 
+  // Adiciona ou remove um serviço da lista de serviços selecionados
   const handleServicoChange = (servicoId, checked) => {
     if (checked) {
       setSelectedServicos([
@@ -114,6 +112,7 @@ function CriarPedido() {
     }
   };
 
+  // Atualiza a quantidade (m²) de um serviço selecionado
   const handleQuantidadeChange = (servicoId, quantidade) => {
     setSelectedServicos(
       selectedServicos.map((s) =>
@@ -124,6 +123,7 @@ function CriarPedido() {
     );
   };
 
+  // Pesquisa coordenadas a partir de uma morada (geocoding) e centraliza o mapa
   const geocode = async () => {
     if (!enderecoPesquisa.trim()) return;
     setCarregando(true);
@@ -153,6 +153,7 @@ function CriarPedido() {
     }
   };
 
+  // Obtém a localização atual do dispositivo (GPS) e centraliza o mapa
   const usarMinhaLocalizacao = () => {
     setCarregando(true);
     setErroLocalizacao("");
@@ -186,11 +187,11 @@ function CriarPedido() {
     );
   };
 
+  // Submete o pedido ao backend (serviços selecionados, data, localização, observações)
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErro("");
 
-    // Validação: pelo menos um serviço parametrizado
     if (selectedServicos.length === 0 && !outroSelecionado) {
       setErro("Selecione pelo menos um serviço ou a opção 'Outro'.");
       return;
@@ -201,7 +202,6 @@ function CriarPedido() {
       return;
     }
 
-    // Validação da data
     const hoje = new Date().toISOString().slice(0, 10);
     if (dataPreferencial < hoje) {
       setErroData("A data preferencial não pode ser anterior ao dia atual.");
@@ -213,14 +213,12 @@ function CriarPedido() {
       return;
     }
 
-    // Validação do serviço personalizado
     if (outroSelecionado && !outroDescricao.trim()) {
       setErro("Por favor, descreva o serviço personalizado.");
       return;
     }
 
     try {
-      // Concatenar o serviço "Outro" às observações
       let observacoesFinais = observacoes;
       if (outroSelecionado && outroDescricao.trim()) {
         const customText = `Outro serviço: ${outroDescricao.trim()} Quantidade: ${outroQuantidade} m²`;
@@ -232,8 +230,8 @@ function CriarPedido() {
       const payload = {
         data_preferencial: dataPreferencial,
         localizacao: localizacao,
-        observacoes: observacoesFinais, // usar observações finais
-        servicos: selectedServicos, // apenas os serviços parametrizados (não inclui "Outro")
+        observacoes: observacoesFinais,
+        servicos: selectedServicos,
       };
       await api.post("/api/pedidos", payload);
       navigate("/cliente/pedidos");
@@ -244,6 +242,7 @@ function CriarPedido() {
     }
   };
 
+  // Obtém morada a partir de coordenadas (reverse geocoding) com opção de atualizar a pesquisa
   const buscarMorada = async (lat, lng, atualizarPesquisa = false) => {
     setCarregandoMorada(true);
     try {
@@ -406,7 +405,7 @@ function CriarPedido() {
                 value={dataPreferencial}
                 onChange={(e) => {
                   setDataPreferencial(e.target.value);
-                  setErroData(""); // limpa o erro quando o utilizador altera a data
+                  setErroData("");
                 }}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 required

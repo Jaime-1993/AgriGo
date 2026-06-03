@@ -16,16 +16,18 @@ function ConsumiveisAcertar() {
   const [motivo, setMotivo] = useState("");
   const [toast, setToast] = useState({ message: "", type: "" });
 
+  // Exibe uma notificação temporária (sucesso/erro)
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast({ message: "", type: "" }), 3000);
   };
 
+  // Carrega a lista de consumíveis (ordenada por nome) ao montar o componente
   useEffect(() => {
     const fetchConsumiveis = async () => {
       try {
         const res = await api.get("/api/admin/consumiveis");
-        // Ordenar por nome (alfabético)
+
         const consumiveisOrdenados = res.data.sort((a, b) =>
           a.nome.localeCompare(b.nome),
         );
@@ -40,6 +42,7 @@ function ConsumiveisAcertar() {
     fetchConsumiveis();
   }, []);
 
+  // Atualiza o produto selecionado e os seus detalhes (stock, unidade, custo)
   const handleProdutoChange = (e) => {
     const id = parseInt(e.target.value);
     const produto = consumiveis.find((c) => c.id === id);
@@ -54,21 +57,19 @@ function ConsumiveisAcertar() {
     }
   };
 
+  // Aplica um ajuste de stock (entrada/sobra ou saída/quebra) e redireciona
   const aplicarAjuste = async () => {
-    // Validar produto selecionado
     if (!produtoSelecionado) {
       showToast("Selecione um produto.", "error");
       return;
     }
 
-    // Validar quantidade
     const quantidadeNum = parseFloat(quantidade);
     if (isNaN(quantidadeNum) || quantidadeNum <= 0) {
       showToast("A quantidade deve ser maior que zero.", "error");
       return;
     }
 
-    // Validar que na saída, quantidade não pode ser maior que stock atual
     if (tipoAjuste === "saída" && quantidadeNum > produtoDetalhes.stock_atual) {
       showToast(
         `Não é possível dar saída de ${quantidadeNum} ${produtoDetalhes.unidade}. Stock atual: ${produtoDetalhes.stock_atual.toFixed(2)} ${produtoDetalhes.unidade}.`,
@@ -80,17 +81,14 @@ function ConsumiveisAcertar() {
     setCarregando(true);
 
     try {
-      // Construir observação
       const tipoTexto = tipoAjuste === "entrada" ? "Sobra" : "Quebra";
       const observacao = motivo.trim()
         ? `Acerto: ${tipoTexto}. ${motivo.trim()}`
         : `Acerto: ${tipoTexto}.`;
 
-      // Quantidade: positiva para entrada, negativa para saída
       const quantidadeEnviar =
         tipoAjuste === "entrada" ? quantidadeNum : -quantidadeNum;
 
-      // Enviar para a API
       await api.post("/api/admin/movimentos-stock", {
         consumivelId: produtoSelecionado,
         quantidade: quantidadeEnviar,
@@ -100,7 +98,6 @@ function ConsumiveisAcertar() {
 
       showToast("Ajuste aplicado com sucesso!", "success");
 
-      // Redirecionar após 3 segundos
       setTimeout(() => {
         navigate("/administrador/catalogos/consumiveis");
       }, 3000);

@@ -8,7 +8,6 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import imageCompression from "browser-image-compression";
 
-// Corrigir ícones do Leaflet
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl:
@@ -19,6 +18,7 @@ L.Icon.Default.mergeOptions({
     "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
 });
 
+// Exibe um mini mapa estático com marcador para as coordenadas dadas
 const MiniMapa = ({ coordenadas }) => {
   if (!coordenadas) return null;
 
@@ -86,7 +86,7 @@ function FuncionarioServicoDia() {
   const [toastAnomalia, setToastAnomalia] = useState({
     open: false,
     message: "",
-    type: "", // "success" ou "error"
+    type: "",
   });
   const [modalConsumiveis, setModalConsumiveis] = useState({
     open: false,
@@ -110,7 +110,7 @@ function FuncionarioServicoDia() {
   const [toast, setToast] = useState({
     open: false,
     message: "",
-    type: "", // "success" ou "error"
+    type: "",
   });
   const [toastConsumiveis, setToastConsumiveis] = useState({
     open: false,
@@ -121,7 +121,7 @@ function FuncionarioServicoDia() {
   const [toastIniciar, setToastIniciar] = useState({
     open: false,
     message: "",
-    type: "", // "success", "error", "info"
+    type: "",
   });
 
   const [pausaId, setPausaId] = useState(null);
@@ -129,9 +129,10 @@ function FuncionarioServicoDia() {
   const [toastTerminar, setToastTerminar] = useState({
     open: false,
     message: "",
-    type: "", // "success", "error", "info"
+    type: "",
   });
 
+  // Abre o modal para terminar uma tarefa (com foto opcional)
   const abrirModalTerminar = (tarefaId, tarefaNome) => {
     setModalTerminar({
       open: true,
@@ -144,6 +145,7 @@ function FuncionarioServicoDia() {
     setPularConfirmadoTerminar(false);
   };
 
+  // Obtém morada a partir de coordenadas (reverse geocoding) com cache
   const buscarMorada = useCallback(
     async (coordenadas) => {
       if (!coordenadas) return;
@@ -175,6 +177,7 @@ function FuncionarioServicoDia() {
     [moradasCache],
   );
 
+  // Obtém a tarefa ativa e as concluídas para um serviço
   const carregarEstadoTarefas = async (servicoId) => {
     try {
       const res = await api.get(`/api/estado-tarefas?servicoId=${servicoId}`);
@@ -185,6 +188,7 @@ function FuncionarioServicoDia() {
     }
   };
 
+  // Carrega o serviço do dia, estado das tarefas e verifica pausa ativa
   useEffect(() => {
     const fetchServico = async () => {
       try {
@@ -193,12 +197,10 @@ function FuncionarioServicoDia() {
         if (res.data?.localizacao) {
           buscarMorada(res.data.localizacao);
         }
-        // Carregar estado das tarefas (tarefa ativa e concluídas)
         if (res.data?.id) {
           const servicoId = res.data.id;
           await carregarEstadoTarefas(servicoId);
         }
-        // Verificar se existe pausa ativa (v2.0)
         const pausaRes = await api.get("/api/pausa-ativa");
         if (pausaRes.data.ativa) {
           setPausaAtiva(true);
@@ -214,17 +216,15 @@ function FuncionarioServicoDia() {
     fetchServico();
   }, [buscarMorada]);
 
+  // Quando todas as tarefas estão concluídas, mostra toast e redireciona
   useEffect(() => {
-    // Verificar se o serviço existe e tem tarefas
     if (!servico || !servico.tarefas || servico.tarefas.length === 0) {
       return;
     }
 
-    // Verificar se todas as tarefas estão concluídas
     const todasConcluidas = tarefasConcluidas.length === servico.tarefas.length;
 
     if (todasConcluidas && !servicoConcluido) {
-      // Usar setTimeout para evitar o warning de setState dentro do effect
       setTimeout(() => {
         setServicoConcluido(true);
         setToast({
@@ -234,13 +234,13 @@ function FuncionarioServicoDia() {
         });
       }, 0);
 
-      // Redirecionar após 3 segundos
       setTimeout(() => {
         navigate("/funcionario");
       }, 3000);
     }
   }, [tarefasConcluidas, servico, servicoConcluido, navigate]);
 
+  // Abre modal para iniciar tarefa (verifica se não há outra ativa)
   const iniciarTarefa = (tarefaId, tarefaNome) => {
     if (tarefaAtivaId !== null) {
       alert("Já existe uma tarefa em execução. Termine-a primeiro.");
@@ -254,6 +254,7 @@ function FuncionarioServicoDia() {
     setFotoAntesBase64(null);
   };
 
+  // Abre a câmara do dispositivo, comprime a imagem e guarda em Base64
   const tirarFoto = async () => {
     const input = document.createElement("input");
     input.type = "file";
@@ -265,7 +266,7 @@ function FuncionarioServicoDia() {
       if (!file) return;
 
       setCarregandoFoto(true);
-      setPularConfirmado(false); // reset se já tinha clicado em pular
+      setPularConfirmado(false);
 
       try {
         const compressedFile = await imageCompression(file, {
@@ -297,7 +298,7 @@ function FuncionarioServicoDia() {
     input.click();
   };
 
-  // Confirmar início da tarefa
+  // Envia o início da tarefa para o backend (com foto opcional)
   const confirmarInicioTarefa = async () => {
     const { tarefaId } = modalIniciar;
 
@@ -350,6 +351,7 @@ function FuncionarioServicoDia() {
     }
   };
 
+  // Fecha o modal de início de tarefa e limpa os estados
   const fecharModal = () => {
     setModalIniciar({ open: false, tarefaId: null, tarefaNome: "" });
 
@@ -359,10 +361,12 @@ function FuncionarioServicoDia() {
     setPularConfirmado(false);
   };
 
+  // Marca que o utilizador optou por não tirar foto
   const pularFoto = () => {
     setPularConfirmado(true);
   };
 
+  // Abre o modal para registar uma pausa na tarefa ativa
   const abrirModalPausa = (tarefaId) => {
     setModalPausa({
       open: true,
@@ -375,6 +379,7 @@ function FuncionarioServicoDia() {
     });
   };
 
+  // Regista o início de uma pausa no backend
   const iniciarPausa = async () => {
     const { tarefaId } = modalPausa;
     if (!tarefaId) {
@@ -398,6 +403,7 @@ function FuncionarioServicoDia() {
     }
   };
 
+  // Termina a pausa ativa e calcula a duração
   const retomarTarefa = async () => {
     if (!pausaId) {
       console.error("Sem pausa ativa");
@@ -414,13 +420,13 @@ function FuncionarioServicoDia() {
     }
   };
 
+  // Abre o modal para reportar anomalia na tarefa
   const abrirModalAnomalia = (tarefaId, tarefaNome) => {
     setModalAnomalia({
       open: true,
       tarefaId: tarefaId,
       tarefaNome: tarefaNome,
     });
-    // Reset do formulario
     setAnomaliaForm({
       justificacao: "",
       fotoBase64: null,
@@ -429,6 +435,7 @@ function FuncionarioServicoDia() {
     });
   };
 
+  // Abre a câmara para foto da anomalia (com compressão)
   const tirarFotoAnomalia = async () => {
     const input = document.createElement("input");
     input.type = "file";
@@ -472,9 +479,10 @@ function FuncionarioServicoDia() {
     input.click();
   };
 
+  // Envia o reporte de anomalia para o backend (com foto opcional)
   const confirmarAnomalia = async () => {
     const { justificacao } = anomaliaForm;
-    const { tarefaId } = modalAnomalia; // obter o ID da tarefa a partir do modal
+    const { tarefaId } = modalAnomalia;
 
     if (!justificacao.trim()) {
       setToastAnomalia({
@@ -497,7 +505,7 @@ function FuncionarioServicoDia() {
 
     try {
       const response = await api.post("/api/anomalias", {
-        tarefa_servico_id: tarefaId, // campo correto no v2.0
+        tarefa_servico_id: tarefaId,
         justificacao: justificacao.trim(),
         foto_base64: anomaliaForm.fotoBase64 || null,
       });
@@ -530,6 +538,7 @@ function FuncionarioServicoDia() {
     }
   };
 
+  // Carrega a lista de consumíveis disponíveis e inicializa quantidades
   const buscarConsumiveis = async () => {
     setCarregandoConsumiveis(true);
     try {
@@ -552,8 +561,8 @@ function FuncionarioServicoDia() {
     }
   };
 
+  // Abre o modal para registar consumos na tarefa (recarrega a lista)
   const abrirModalConsumiveis = async (tarefaId, tarefaNome) => {
-    // Buscar consumiveis sempre (garantir dados frescos)
     await buscarConsumiveis();
 
     setModalConsumiveis({
@@ -563,6 +572,7 @@ function FuncionarioServicoDia() {
     });
   };
 
+  // Atualiza a quantidade de um consumível no estado local do modal
   const atualizarQuantidadeConsumivel = (consumivelId, quantidade) => {
     const quantidadeNum = parseFloat(quantidade) || 0;
     setQuantidadesConsumiveis((prev) => ({
@@ -571,10 +581,10 @@ function FuncionarioServicoDia() {
     }));
   };
 
+  // Regista os consumos no backend e avança para o modal de terminar tarefa
   const confirmarConsumos = async () => {
     const { tarefaId } = modalConsumiveis;
 
-    // Filtrar consumíveis com quantidade > 0
     const consumosParaRegistar = Object.entries(quantidadesConsumiveis)
       .filter(([, quantidade]) => quantidade > 0)
       .map(([consumivelId, quantidade]) => ({
@@ -582,7 +592,6 @@ function FuncionarioServicoDia() {
         quantidade: quantidade,
       }));
 
-    // Validação: pelo menos um consumível selecionado
     if (consumosParaRegistar.length === 0) {
       setToastConsumiveis({
         open: true,
@@ -596,7 +605,6 @@ function FuncionarioServicoDia() {
     }
 
     try {
-      // Registar cada consumo usando o endpoint v2.0
       for (const consumo of consumosParaRegistar) {
         await api.post(`/api/tarefas/${tarefaId}/consumo`, {
           consumivelId: consumo.consumivelId,
@@ -604,14 +612,12 @@ function FuncionarioServicoDia() {
         });
       }
 
-      // Fechar modal
       setModalConsumiveis({
         open: false,
         tarefaId: null,
         tarefaNome: "",
       });
 
-      // Abrir modal para terminar tarefa
       abrirModalTerminar(tarefaId, modalConsumiveis.tarefaNome);
     } catch (err) {
       console.error("Erro ao registar consumos:", err);
@@ -626,20 +632,20 @@ function FuncionarioServicoDia() {
     }
   };
 
+  // Ignora o registo de consumos e avança para o término da tarefa
   const pularConsumiveis = () => {
     const { tarefaId, tarefaNome } = modalConsumiveis;
 
-    // Fechar modal sem guardar nada
     setModalConsumiveis({
       open: false,
       tarefaId: null,
       tarefaNome: "",
     });
 
-    // Abrir modal para terminar tarefa (Fase 8)
     abrirModalTerminar(tarefaId, tarefaNome);
   };
 
+  // Abre a câmara para foto do fim da tarefa (com compressão)
   const tirarFotoDepois = async () => {
     const input = document.createElement("input");
     input.type = "file";
@@ -651,7 +657,7 @@ function FuncionarioServicoDia() {
       if (!file) return;
 
       setCarregandoFotoDepois(true);
-      setPularConfirmadoTerminar(false); // Reset se já tinha clicado em pular
+      setPularConfirmadoTerminar(false);
 
       try {
         const compressedFile = await imageCompression(file, {
@@ -680,6 +686,7 @@ function FuncionarioServicoDia() {
     input.click();
   };
 
+  // Envia o término da tarefa para o backend (com foto opcional) e atualiza o estado do serviço se todas concluídas
   const confirmarTerminoTarefa = async () => {
     const { tarefaId } = modalTerminar;
     if (!tarefaId) return;
@@ -735,11 +742,12 @@ function FuncionarioServicoDia() {
     }
   };
 
+  // Marca que o utilizador optou por não tirar foto no fim da tarefa
   const pularFotoDepois = () => {
     setPularConfirmadoTerminar(true);
-    // Não avança ainda, só marca que o utilizador quer pular
   };
 
+  // Fecha o modal de término de tarefa e limpa os estados
   const fecharModalTerminar = () => {
     setModalTerminar({ open: false, tarefaId: null, tarefaNome: "" });
     setFotoDepoisPreview(null);
@@ -748,7 +756,7 @@ function FuncionarioServicoDia() {
     setPularConfirmadoTerminar(false);
   };
 
-  // Calcular equipamentos com total de horas a partir das tarefas
+  // Calcula equipamentos alocados com total de horas previstas (agrupado por equipamento)
   const equipamentosComHoras = (() => {
     if (!servico?.tarefas) return [];
     const mapa = new Map();
@@ -896,7 +904,7 @@ function FuncionarioServicoDia() {
                       </div>
                     )}
 
-                    {/* Localização (Fase 2) */}
+                    {/* Localização */}
                     <div>
                       <h4 className="font-semibold text-gray-800 mb-2">
                         Localização

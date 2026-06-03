@@ -14,6 +14,7 @@ function Registo() {
     password: "",
     confirmarPassword: "",
   });
+
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const navigate = useNavigate();
@@ -22,6 +23,7 @@ function Registo() {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
+  // Submete o formulário de registo e redireciona para login
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErro("");
@@ -65,13 +67,16 @@ function Registo() {
   return (
     <div
       className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${fundo})`, backgroundAttachment: 'fixed' }}
+      style={{
+        backgroundImage: `url(${fundo})`,
+        backgroundAttachment: "fixed",
+      }}
     >
       <div className="absolute inset-0 bg-black/50"></div>
 
       <div className="relative z-10 min-h-screen flex items-center justify-center p-4 md:p-8">
         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl mx-auto overflow-hidden">
-          {/* Header: logo + AgriGo à esquerda, "Criar conta" à direita */}
+          {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-center px-6 py-4 border-b border-gray-200">
             <div className="flex items-center gap-2">
               <img src={logo} alt="AgriGo" className="h-7 w-auto" />
