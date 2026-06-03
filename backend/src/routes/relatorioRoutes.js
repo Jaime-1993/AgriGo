@@ -17,7 +17,7 @@ router.use((req, res, next) => {
   next();
 });
 
-// 3.2.11.1. GET /api/admin/relatorios/rentabilidade-servicos (v2.0)
+/// 3.2.11.1. GET /api/admin/relatorios/rentabilidade-servicos (v2.0)
 router.get("/rentabilidade-servicos", async (req, res) => {
   const { dataInicio, dataFim } = req.query;
   try {
@@ -42,18 +42,28 @@ router.get("/rentabilidade-servicos", async (req, res) => {
              LIMIT 1
            )), 0
         ) AS valor_faturado,
-        -- Custo mão de obra (soma do custo de cada tarefa)
+        -- Custo mão de obra (tempo real descontando pausas)
         COALESCE(
-          (SELECT SUM(EXTRACT(EPOCH FROM (ts2.data_hora_fim_real - ts2.data_hora_inicio_real)) / 3600 * f.custo_hora)
+          (SELECT SUM(
+             (EXTRACT(EPOCH FROM (ts2.data_hora_fim_real - ts2.data_hora_inicio_real))
+              - COALESCE((SELECT SUM(EXTRACT(EPOCH FROM (p.data_hora_fim - p.data_hora_inicio)))
+                         FROM pausa p WHERE p.tarefa_servico_id = ts2.id), 0)
+             ) / 3600 * f.custo_hora
+           )
            FROM tarefa_servico ts2
            JOIN funcionario f ON ts2.funcionario_id = f.id
            WHERE ts2.servico_id = s.id
              AND ts2.data_hora_inicio_real IS NOT NULL
              AND ts2.data_hora_fim_real IS NOT NULL), 0
         ) AS custo_mao_obra,
-        -- Custo equipamentos (horas da tarefa * custo_hora do equipamento)
+        -- Custo equipamentos (horas reais descontando pausas)
         COALESCE(
-          (SELECT SUM(EXTRACT(EPOCH FROM (ts2.data_hora_fim_real - ts2.data_hora_inicio_real)) / 3600 * e.custo_hora)
+          (SELECT SUM(
+             (EXTRACT(EPOCH FROM (ts2.data_hora_fim_real - ts2.data_hora_inicio_real))
+              - COALESCE((SELECT SUM(EXTRACT(EPOCH FROM (p.data_hora_fim - p.data_hora_inicio)))
+                         FROM pausa p WHERE p.tarefa_servico_id = ts2.id), 0)
+             ) / 3600 * e.custo_hora
+           )
            FROM tarefa_servico ts2
            LEFT JOIN equipamento e ON ts2.equipamento_id = e.id
            WHERE ts2.servico_id = s.id
@@ -144,7 +154,12 @@ router.get("/rentabilidade-clientes", async (req, res) => {
         ) AS valor_faturado,
         SUM(
           COALESCE(
-            (SELECT SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) / 3600 * f.custo_hora)
+            (SELECT SUM(
+               (EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real))
+                - COALESCE((SELECT SUM(EXTRACT(EPOCH FROM (p.data_hora_fim - p.data_hora_inicio)))
+                           FROM pausa p WHERE p.tarefa_servico_id = ts.id), 0)
+               ) / 3600 * f.custo_hora
+             )
              FROM tarefa_servico ts
              JOIN funcionario f ON ts.funcionario_id = f.id
              WHERE ts.servico_id = s.id
@@ -154,7 +169,12 @@ router.get("/rentabilidade-clientes", async (req, res) => {
         ) AS custo_mao_obra,
         SUM(
           COALESCE(
-            (SELECT SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) / 3600 * e.custo_hora)
+            (SELECT SUM(
+               (EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real))
+                - COALESCE((SELECT SUM(EXTRACT(EPOCH FROM (p.data_hora_fim - p.data_hora_inicio)))
+                           FROM pausa p WHERE p.tarefa_servico_id = ts.id), 0)
+               ) / 3600 * e.custo_hora
+             )
              FROM tarefa_servico ts
              LEFT JOIN equipamento e ON ts.equipamento_id = e.id
              WHERE ts.servico_id = s.id
@@ -224,53 +244,63 @@ router.get("/rentabilidade-clientes", async (req, res) => {
   }
 });
 
-// 3.2.11.3. GET /api/admin/relatorios/eficiencia-horas/tarefas (v2.0)
+// 3.2.11.3. GET /api/admin/relatorios/eficiencia-horas/tarefas (com desconto de pausas)
 router.get("/eficiencia-horas/tarefas", async (req, res) => {
   const { dataInicio, dataFim, servicoId } = req.query;
   try {
     let sql = `
+      WITH pausas_por_tarefa AS (
+        SELECT 
+          tarefa_servico_id,
+          SUM(EXTRACT(EPOCH FROM (data_hora_fim - data_hora_inicio))) AS total_pausa_seg
+        FROM pausa
+        GROUP BY tarefa_servico_id
+      )
       SELECT
         s.id AS servico_id,
-        (SELECT MIN(ts2.data_hora_inicio_real) FROM tarefa_servico ts2 WHERE ts2.servico_id = s.id) AS data_inicio_real,
-        (SELECT MAX(ts2.data_hora_fim_real) FROM tarefa_servico ts2 WHERE ts2.servico_id = s.id) AS data_fim_real,
+        MIN(ts.data_hora_inicio_real) OVER (PARTITION BY s.id) AS data_inicio_real,
+        MAX(ts.data_hora_fim_real) OVER (PARTITION BY s.id) AS data_fim_real,
         c.nome AS cliente_nome,
         ts.id AS tarefa_servico_id,
         tp.nome AS tarefa_nome,
         tp.descricao AS tarefa_descricao,
         ts.horas_previstas,
-        -- Horas efectivas calculadas a partir dos timestamps reais
-        EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) / 3600 AS horas_efectivas,
-        COALESCE(EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) / 3600 - ts.horas_previstas, 0) AS desvio,
+        ROUND(
+          (EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real))
+           - COALESCE(pt.total_pausa_seg, 0)
+          ) / 3600, 2
+        ) AS horas_efectivas,
+        ROUND(
+          (EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real))
+           - COALESCE(pt.total_pausa_seg, 0)
+          ) / 3600 - ts.horas_previstas, 2
+        ) AS desvio,
         CASE 
-          WHEN EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) = 0 THEN NULL
-          ELSE ROUND((ts.horas_previstas / (EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) / 3600)) * 100, 2)
+          WHEN (EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real))
+                - COALESCE(pt.total_pausa_seg, 0)
+               ) = 0 THEN NULL
+          ELSE ROUND(ts.horas_previstas / (
+            (EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real))
+             - COALESCE(pt.total_pausa_seg, 0)
+            ) / 3600
+          ) * 100, 2)
         END AS eficiencia_percentual
       FROM tarefa_servico ts
       JOIN servico s ON ts.servico_id = s.id
       JOIN pedido p ON s.pedido_id = p.id
       JOIN cliente c ON p.cliente_id = c.id
       JOIN tarefa_parametrizada tp ON ts.tarefa_parametrizada_id = tp.id
+      LEFT JOIN pausas_por_tarefa pt ON ts.id = pt.tarefa_servico_id
       WHERE s.estado = 'concluído'
         AND ts.data_hora_inicio_real IS NOT NULL
         AND ts.data_hora_fim_real IS NOT NULL
     `;
-
     const params = [];
     let idx = 1;
-    if (dataInicio) {
-      sql += ` AND ts.data_hora_fim_real::DATE >= $${idx++}`;
-      params.push(dataInicio);
-    }
-    if (dataFim) {
-      sql += ` AND ts.data_hora_fim_real::DATE <= $${idx++}`;
-      params.push(dataFim);
-    }
-    if (servicoId) {
-      sql += ` AND s.id = $${idx++}`;
-      params.push(servicoId);
-    }
+    if (dataInicio) sql += ` AND ts.data_hora_fim_real::DATE >= $${idx++}`;
+    if (dataFim) sql += ` AND ts.data_hora_fim_real::DATE <= $${idx++}`;
+    if (servicoId) sql += ` AND s.id = $${idx++}`;
     sql += ` ORDER BY ts.data_hora_fim_real DESC, ts.id`;
-
     const result = await db.query(sql, params);
     res.json(result.rows);
   } catch (err) {
@@ -281,51 +311,60 @@ router.get("/eficiencia-horas/tarefas", async (req, res) => {
   }
 });
 
-// 3.2.11.4. GET /api/admin/relatorios/eficiencia-horas/servicos (v2.0)
 router.get("/eficiencia-horas/servicos", async (req, res) => {
   const { dataInicio, dataFim, servicoId } = req.query;
   try {
     let sql = `
+      WITH pausas_por_tarefa AS (
+        SELECT 
+          tarefa_servico_id,
+          SUM(EXTRACT(EPOCH FROM (data_hora_fim - data_hora_inicio))) AS total_pausa_seg
+        FROM pausa
+        GROUP BY tarefa_servico_id
+      ),
+      tarefas_com_efetivas AS (
+        SELECT
+          ts.servico_id,
+          ts.horas_previstas,
+          EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real))
+            - COALESCE(pt.total_pausa_seg, 0) AS duracao_real_seg,
+          s.data_inicio_prevista,
+          s.data_fim_prevista,
+          c.nome AS cliente_nome
+        FROM tarefa_servico ts
+        JOIN servico s ON ts.servico_id = s.id
+        JOIN pedido p ON s.pedido_id = p.id
+        JOIN cliente c ON p.cliente_id = c.id
+        LEFT JOIN pausas_por_tarefa pt ON ts.id = pt.tarefa_servico_id
+        WHERE s.estado = 'concluído'
+          AND ts.data_hora_inicio_real IS NOT NULL
+          AND ts.data_hora_fim_real IS NOT NULL
+      )
       SELECT
-        s.id AS servico_id,
-        s.data_inicio_prevista,
-        s.data_fim_prevista,
+        t.servico_id,
+        MIN(t.data_inicio_prevista) AS data_inicio_prevista,
+        MAX(t.data_fim_prevista) AS data_fim_prevista,
         MIN(ts.data_hora_inicio_real) AS data_inicio_real,
         MAX(ts.data_hora_fim_real) AS data_fim_real,
-        c.nome AS cliente_nome,
-        SUM(ts.horas_previstas) AS total_horas_previstas,
-        SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) / 3600) AS total_horas_efectivas,
-        SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) / 3600 - ts.horas_previstas) AS desvio_total,
+        t.cliente_nome,
+        SUM(t.horas_previstas) AS total_horas_previstas,
+        ROUND(SUM(t.duracao_real_seg / 3600), 2) AS total_horas_efectivas,
+        ROUND(SUM(t.duracao_real_seg / 3600 - t.horas_previstas), 2) AS desvio_total,
         CASE 
-          WHEN SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) / 3600) = 0 THEN NULL
-          ELSE ROUND((SUM(ts.horas_previstas) / SUM(EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real)) / 3600)) * 100, 2)
+          WHEN SUM(t.duracao_real_seg) = 0 THEN NULL
+          ELSE ROUND(SUM(t.horas_previstas) / (SUM(t.duracao_real_seg) / 3600) * 100, 2)
         END AS eficiencia_media_percentual
-      FROM tarefa_servico ts
-      JOIN servico s ON ts.servico_id = s.id
-      JOIN pedido p ON s.pedido_id = p.id
-      JOIN cliente c ON p.cliente_id = c.id
-      WHERE s.estado = 'concluído'
-        AND ts.data_hora_inicio_real IS NOT NULL
-        AND ts.data_hora_fim_real IS NOT NULL
+      FROM tarefas_com_efetivas t
+      JOIN tarefa_servico ts ON t.servico_id = ts.servico_id
+      GROUP BY t.servico_id, t.cliente_nome
     `;
-
     const params = [];
     let idx = 1;
-    if (dataInicio) {
-      sql += ` AND ts.data_hora_fim_real::DATE >= $${idx++}`;
-      params.push(dataInicio);
-    }
-    if (dataFim) {
-      sql += ` AND ts.data_hora_fim_real::DATE <= $${idx++}`;
-      params.push(dataFim);
-    }
-    if (servicoId) {
-      sql += ` AND s.id = $${idx++}`;
-      params.push(servicoId);
-    }
-    sql += ` GROUP BY s.id, s.data_inicio_prevista, s.data_fim_prevista, c.nome
-             ORDER BY data_fim_real DESC`;
-
+    if (dataInicio)
+      sql += ` HAVING MAX(ts.data_hora_fim_real)::DATE >= $${idx++}`;
+    if (dataFim) sql += ` AND MAX(ts.data_hora_fim_real)::DATE <= $${idx++}`;
+    if (servicoId) sql += ` AND t.servico_id = $${idx++}`;
+    sql += ` ORDER BY MAX(ts.data_hora_fim_real) DESC`;
     const result = await db.query(sql, params);
     res.json(result.rows);
   } catch (err) {

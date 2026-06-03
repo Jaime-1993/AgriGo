@@ -548,18 +548,23 @@ function AdminRelatorios() {
                                                       <span className="text-gray-500">
                                                         Duração real:
                                                       </span>{" "}
-                                                      {tarefa.data_hora_inicio_real &&
-                                                      tarefa.data_hora_fim_real
-                                                        ? (
-                                                            (new Date(
-                                                              tarefa.data_hora_fim_real,
-                                                            ) -
-                                                              new Date(
-                                                                tarefa.data_hora_inicio_real,
-                                                              )) /
-                                                            3600000
-                                                          ).toFixed(2) + " h"
-                                                        : "—"}
+                                                      {tarefa.duracao_real !==
+                                                        undefined &&
+                                                      tarefa.duracao_real !==
+                                                        null
+                                                        ? `${tarefa.duracao_real} h`
+                                                        : tarefa.data_hora_inicio_real &&
+                                                            tarefa.data_hora_fim_real
+                                                          ? (
+                                                              (new Date(
+                                                                tarefa.data_hora_fim_real,
+                                                              ) -
+                                                                new Date(
+                                                                  tarefa.data_hora_inicio_real,
+                                                                )) /
+                                                              3600000
+                                                            ).toFixed(2) + " h"
+                                                          : "—"}
                                                     </p>
                                                     <p>
                                                       <span className="text-gray-500">

@@ -828,7 +828,7 @@ router.post("/validar-agendamento", authenticateToken, async (req, res) => {
 //   }
 // });
 
-// 3.2.7.5. GET /api/servicos/:id – detalhe completo (v2.0)
+// 3.2.7.5. GET /api/servicos/:id – detalhe completo (v2.0) – com duracao_real
 router.get("/:id", authenticateToken, async (req, res) => {
   if (
     req.user.perfil !== "administrador" &&
@@ -868,14 +868,30 @@ router.get("/:id", authenticateToken, async (req, res) => {
     }
     const servico = servicoRes.rows[0];
 
-    // --- Tarefas do serviço (incluindo campos reais) ---
+    // --- Tarefas do serviço (incluindo campos reais e duração real descontando pausas) ---
     let tarefasQuery = `
-      SELECT ts.id, ts.descricao, ts.horas_previstas,
-             ts.funcionario_id, ts.equipamento_id,
-             ts.data_hora_inicio_prevista, ts.data_hora_fim_prevista,
-             ts.data_hora_inicio_real, ts.data_hora_fim_real,
-             ts.foto_antes_url, ts.foto_depois_url,
-             tp.nome as tarefa_nome
+      SELECT 
+        ts.id, 
+        ts.descricao, 
+        ts.horas_previstas,
+        ts.funcionario_id, 
+        ts.equipamento_id,
+        ts.data_hora_inicio_prevista, 
+        ts.data_hora_fim_prevista,
+        ts.data_hora_inicio_real, 
+        ts.data_hora_fim_real,
+        ts.foto_antes_url, 
+        ts.foto_depois_url,
+        tp.nome as tarefa_nome,
+        -- Calcular duração real em horas (descontando pausas)
+        ROUND(
+          (EXTRACT(EPOCH FROM (ts.data_hora_fim_real - ts.data_hora_inicio_real))
+           - COALESCE(
+               (SELECT SUM(EXTRACT(EPOCH FROM (p.data_hora_fim - p.data_hora_inicio)))
+                FROM pausa p 
+                WHERE p.tarefa_servico_id = ts.id), 0)
+          ) / 3600, 2
+        ) AS duracao_real
       FROM tarefa_servico ts
       JOIN tarefa_parametrizada tp ON ts.tarefa_parametrizada_id = tp.id
       WHERE ts.servico_id = $1
