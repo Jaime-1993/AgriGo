@@ -438,50 +438,14 @@ router.delete("/funcionarios/:id", async (req, res) => {
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar dependências
-    const checkServicoFunc = await db.query(
-      "SELECT 1 FROM servico_funcionario WHERE funcionario_id = $1 LIMIT 1",
+    // Verificar se o funcionário está alocado a alguma tarefa (planeada ou executada)
+    const checkTarefa = await db.query(
+      "SELECT 1 FROM tarefa_servico WHERE funcionario_id = $1 LIMIT 1",
       [id],
     );
-    if (checkServicoFunc.rows.length > 0) {
+    if (checkTarefa.rows.length > 0) {
       return res.status(400).json({
-        erro: "Funcionário está associado a serviços (histórico) e não pode ser eliminado",
-      });
-    }
-    const checkRegistoDiario = await db.query(
-      "SELECT 1 FROM registo_diario WHERE funcionario_id = $1 LIMIT 1",
-      [id],
-    );
-    if (checkRegistoDiario.rows.length > 0) {
-      return res.status(400).json({
-        erro: "Funcionário possui registos diários e não pode ser eliminado",
-      });
-    }
-    const checkAnomalia = await db.query(
-      "SELECT 1 FROM anomalia WHERE funcionario_id = $1 LIMIT 1",
-      [id],
-    );
-    if (checkAnomalia.rows.length > 0) {
-      return res.status(400).json({
-        erro: "Funcionário reportou anomalias e não pode ser eliminado",
-      });
-    }
-    const checkEquipamento = await db.query(
-      "SELECT 1 FROM servico_equipamento WHERE funcionario_id = $1 LIMIT 1",
-      [id],
-    );
-    if (checkEquipamento.rows.length > 0) {
-      return res.status(400).json({
-        erro: "Funcionário utilizou equipamentos em serviços e não pode ser eliminado",
-      });
-    }
-    const checkConsumivel = await db.query(
-      "SELECT 1 FROM servico_consumivel WHERE funcionario_id = $1 LIMIT 1",
-      [id],
-    );
-    if (checkConsumivel.rows.length > 0) {
-      return res.status(400).json({
-        erro: "Funcionário registou consumo de consumíveis e não pode ser eliminado",
+        erro: "Funcionário está associado a tarefas e não pode ser eliminado",
       });
     }
 
@@ -576,14 +540,14 @@ router.delete("/equipamentos/:id", async (req, res) => {
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar se existe em servico_equipamento
+    // Verificar se o equipamento está associado a alguma tarefa
     const check = await db.query(
-      "SELECT 1 FROM servico_equipamento WHERE equipamento_id = $1 LIMIT 1",
+      "SELECT 1 FROM tarefa_servico WHERE equipamento_id = $1 LIMIT 1",
       [id],
     );
     if (check.rows.length > 0) {
       return res.status(400).json({
-        erro: "Equipamento está associado a serviços e não pode ser eliminado",
+        erro: "Equipamento está associado a tarefas e não pode ser eliminado",
       });
     }
 
@@ -695,14 +659,14 @@ router.delete("/consumiveis/:id", async (req, res) => {
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar se existe em servico_consumivel (consumo em serviços)
-    const checkServico = await db.query(
-      "SELECT 1 FROM servico_consumivel WHERE consumivel_id = $1 LIMIT 1",
+    // Verificar se existe em tarefa_consumivel (consumo em tarefas)
+    const checkTarefa = await db.query(
+      "SELECT 1 FROM tarefa_consumivel WHERE consumivel_id = $1 LIMIT 1",
       [id],
     );
-    if (checkServico.rows.length > 0) {
+    if (checkTarefa.rows.length > 0) {
       return res.status(400).json({
-        erro: "Consumível já foi utilizado em serviços e não pode ser eliminado",
+        erro: "Consumível já foi utilizado em tarefas e não pode ser eliminado",
       });
     }
     // Verificar se existe em movimento_stock
@@ -810,31 +774,55 @@ router.post("/movimentos-stock", async (req, res) => {
 });
 
 // GET /api/admin/movimentos-stock/consumivel/:consumivelId - listar movimentos (entradas e saídas)
-router.get("/movimentos-stock/consumivel/:consumivelId", async (req, res) => {
-  const consumivelId = parseInt(req.params.consumivelId);
-  if (isNaN(consumivelId)) {
-    return res.status(400).json({ erro: "ID inválido" });
-  }
-  try {
-    // Verificar se o consumível existe
-    const check = await db.query("SELECT id FROM consumivel WHERE id = $1", [
-      consumivelId,
-    ]);
-    if (check.rows.length === 0) {
-      return res.status(404).json({ erro: "Consumível não encontrado" });
+router.get(
+  "/movimentos-stock/consumivel/:consumivelId",
+  authenticateToken,
+  async (req, res) => {
+    if (req.user.perfil !== "administrador") {
+      return res.status(403).json({ erro: "Apenas administradores" });
     }
-    const result = await db.query(
-      `SELECT * FROM movimento_stock
-       WHERE consumivel_id = $1
-       ORDER BY data_hora DESC`,
-      [consumivelId],
-    );
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ erro: "Erro ao listar movimentos" });
-  }
-});
+
+    const consumivelId = parseInt(req.params.consumivelId);
+    if (isNaN(consumivelId)) {
+      return res.status(400).json({ erro: "ID inválido" });
+    }
+
+    try {
+      // Verificar se o consumível existe
+      const check = await db.query("SELECT id FROM consumivel WHERE id = $1", [
+        consumivelId,
+      ]);
+      if (check.rows.length === 0) {
+        return res.status(404).json({ erro: "Consumível não encontrado" });
+      }
+
+      const result = await db.query(
+        `SELECT 
+         ms.id,
+         ms.tipo,
+         ms.quantidade,
+         ms.custo_unitario,
+         ms.data_hora,
+         CASE 
+           WHEN ms.tipo = 'saída' AND s.id IS NOT NULL 
+           THEN 'Consumo no Serviço #' || s.id
+           ELSE ms.observacao
+         END AS observacao
+       FROM movimento_stock ms
+       LEFT JOIN tarefa_servico ts ON ms.tarefa_servico_id = ts.id
+       LEFT JOIN servico s ON ts.servico_id = s.id
+       WHERE ms.consumivel_id = $1
+       ORDER BY ms.data_hora DESC`,
+        [consumivelId],
+      );
+
+      res.json(result.rows);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ erro: "Erro ao listar movimentos" });
+    }
+  },
+);
 
 // 3.2.12.4. CRUD itens de avaliação (admin)
 // GET /api/admin/itens-avaliacao - listar

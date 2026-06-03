@@ -39,11 +39,17 @@ function ConsultarPedidos() {
     open: false,
     orcamento: null,
     pedidoId: null,
+    observacoes: "",
   });
   const [toast, setToast] = useState({ message: "", type: "" });
   const [modalDesistir, setModalDesistir] = useState({
     open: false,
     pedidoId: null,
+  });
+  const [modalAnomalias, setModalAnomalias] = useState({
+    open: false,
+    titulo: "",
+    anomalias: [], // array de { justificacao, data_hora, foto_url }
   });
 
   const abrirVerAvaliacao = (avaliacao) => {
@@ -58,8 +64,8 @@ function ConsultarPedidos() {
     });
   };
 
-  const abrirModalOrcamento = (orcamento, pedidoId) => {
-    setModalOrcamento({ open: true, orcamento, pedidoId });
+  const abrirModalOrcamento = (orcamento, pedidoId, observacoes) => {
+    setModalOrcamento({ open: true, orcamento, pedidoId, observacoes });
   };
 
   const acaoOrcamento = async (versaoId, acao, pedidoId) => {
@@ -246,98 +252,81 @@ function ConsultarPedidos() {
     }
 
     if (servico && servico.data_inicio_real) {
-      // Tentar obter a primeira hora a partir de diferentes estruturas
-      let primeiraHora = null;
-      if (tarefas && tarefas.length > 0) {
-        for (const tarefa of tarefas) {
-          // Caso 1: hora_inicio diretamente na tarefa
-          if (tarefa.hora_inicio) {
-            const hora = tarefa.hora_inicio;
-            if (!primeiraHora || hora < primeiraHora) {
-              primeiraHora = hora;
-            }
-          }
-          // Caso 2: hora dentro de registo_tarefa
-          if (tarefa.registo_tarefa && tarefa.registo_tarefa.hora_inicio) {
-            const hora = tarefa.registo_tarefa.hora_inicio;
-            if (!primeiraHora || hora < primeiraHora) {
-              primeiraHora = hora;
-            }
-          }
-          // Caso 3: hora dentro das fotos
-          if (tarefa.fotos && tarefa.fotos.length > 0) {
-            for (const foto of tarefa.fotos) {
-              if (foto.tipo === "antes" && foto.hora) {
-                const hora = foto.hora;
-                if (!primeiraHora || hora < primeiraHora) {
-                  primeiraHora = hora;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      const dataInicioComHora = primeiraHora
-        ? servico.data_inicio_real + " " + primeiraHora
-        : servico.data_inicio_real;
-
       eventos.push({
         estado: "Em execução",
-        data: dataInicioComHora,
+        data: servico.data_inicio_real,
         descricao: "Trabalho iniciado",
       });
 
       if (tarefas && tarefas.length > 0) {
         tarefas.forEach((tarefa) => {
-          if (tarefa.fotos && tarefa.fotos.length > 0) {
-            eventos.push({
-              estado: "Tarefa",
-              data: null,
-              descricao: tarefa.descricao,
-              tarefaId: tarefa.id,
-              fotos: tarefa.fotos,
-            });
+          let fotos = [];
+
+          // Se o backend já fornecer um array 'fotos', usá-lo diretamente
+          if (
+            tarefa.fotos &&
+            Array.isArray(tarefa.fotos) &&
+            tarefa.fotos.length > 0
+          ) {
+            fotos = tarefa.fotos.map((foto) => ({
+              tipo: foto.tipo,
+              url: foto.url,
+              data: foto.data_hora ? foto.data_hora.split("T")[0] : null,
+              hora: foto.data_hora
+                ? foto.data_hora.split("T")[1].slice(0, 5)
+                : null,
+            }));
+          } else {
+            // Fallback: construir a partir dos campos individuais
+            if (tarefa.foto_antes_url) {
+              let data = null,
+                hora = null;
+              if (tarefa.data_hora_inicio) {
+                const [dataPart, horaPart] = tarefa.data_hora_inicio.split("T");
+                data = dataPart;
+                hora = horaPart.slice(0, 5);
+              }
+              fotos.push({
+                tipo: "antes",
+                url: tarefa.foto_antes_url,
+                data: data,
+                hora: hora,
+              });
+            }
+            if (tarefa.foto_depois_url) {
+              let data = null,
+                hora = null;
+              if (tarefa.data_hora_fim) {
+                const [dataPart, horaPart] = tarefa.data_hora_fim.split("T");
+                data = dataPart;
+                hora = horaPart.slice(0, 5);
+              }
+              fotos.push({
+                tipo: "depois",
+                url: tarefa.foto_depois_url,
+                data: data,
+                hora: hora,
+              });
+            }
           }
+
+          // ADICIONA A TAREFA SEMPRE (mesmo que fotos esteja vazio)
+          eventos.push({
+            estado: "Tarefa",
+            data: null,
+            descricao: tarefa.descricao,
+            tarefaId: tarefa.id,
+            fotos: fotos,
+            anomalias: tarefa.anomalias || [], // <- anomalias adicionadas
+          });
         });
       }
     }
 
-    if (servico && servico.estado === "concluído") {
-      let ultimaHora = null;
-      if (tarefas && tarefas.length > 0) {
-        for (const tarefa of tarefas) {
-          if (tarefa.hora_fim) {
-            const hora = tarefa.hora_fim;
-            if (!ultimaHora || hora > ultimaHora) {
-              ultimaHora = hora;
-            }
-          }
-          if (tarefa.registo_tarefa && tarefa.registo_tarefa.hora_fim) {
-            const hora = tarefa.registo_tarefa.hora_fim;
-            if (!ultimaHora || hora > ultimaHora) {
-              ultimaHora = hora;
-            }
-          }
-          if (tarefa.fotos && tarefa.fotos.length > 0) {
-            for (const foto of tarefa.fotos) {
-              if (foto.tipo === "depois" && foto.hora) {
-                const hora = foto.hora;
-                if (!ultimaHora || hora > ultimaHora) {
-                  ultimaHora = hora;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      const dataFim = servico.data_fim_real || servico.data_fim_prevista;
-      const dataFimComHora = ultimaHora ? dataFim + " " + ultimaHora : dataFim;
-
+    if (servico && servico.estado === "concluído" && servico.data_fim_real) {
       eventos.push({
         estado: "Concluído",
-        data: dataFimComHora,
+        data: servico.data_fim_real,
         descricao: "Serviço concluído",
       });
     }
@@ -445,6 +434,14 @@ function ConsultarPedidos() {
       console.error(err);
       showToast(err.response?.data?.erro || "Erro ao cancelar pedido", "error");
     }
+  };
+
+  const abrirModalAnomalias = (tarefaNome, anomalias) => {
+    setModalAnomalias({
+      open: true,
+      titulo: `Anomalias da tarefa: ${tarefaNome}`,
+      anomalias,
+    });
   };
 
   return (
@@ -623,6 +620,7 @@ function ConsultarPedidos() {
                                               abrirModalOrcamento(
                                                 orcamento,
                                                 pedido.id,
+                                                pedido.observacoes,
                                               )
                                             }
                                             className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm"
@@ -715,21 +713,39 @@ function ConsultarPedidos() {
                                                   Ver orçamento
                                                 </button>
                                               )}
-                                            {ev.estado === "Tarefa" &&
-                                              ev.fotos &&
-                                              ev.fotos.length > 0 && (
-                                                <button
-                                                  onClick={() =>
-                                                    abrirModalFotos({
-                                                      descricao: ev.descricao,
-                                                      fotos: ev.fotos,
-                                                    })
-                                                  }
-                                                  className="mt-1 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
-                                                >
-                                                  Ver fotos
-                                                </button>
-                                              )}
+                                            {ev.estado === "Tarefa" && (
+                                              <div className="flex gap-2 mt-1">
+                                                {ev.fotos &&
+                                                  ev.fotos.length > 0 && (
+                                                    <button
+                                                      onClick={() =>
+                                                        abrirModalFotos({
+                                                          descricao:
+                                                            ev.descricao,
+                                                          fotos: ev.fotos,
+                                                        })
+                                                      }
+                                                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                    >
+                                                      Ver fotos
+                                                    </button>
+                                                  )}
+                                                {ev.anomalias &&
+                                                  ev.anomalias.length > 0 && (
+                                                    <button
+                                                      onClick={() =>
+                                                        abrirModalAnomalias(
+                                                          ev.descricao,
+                                                          ev.anomalias,
+                                                        )
+                                                      }
+                                                      className="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1 rounded"
+                                                    >
+                                                      Anomalias
+                                                    </button>
+                                                  )}
+                                              </div>
+                                            )}
                                           </div>
                                         </div>
                                       ))}
@@ -791,17 +807,17 @@ function ConsultarPedidos() {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {modalFotos.fotos.map((foto, idx) => (
-                    <div key={idx} className="text-center">
+                    <div key={idx} className="flex flex-col items-center">
                       <img
                         src={foto.url}
                         alt={foto.tipo}
-                        className="max-w-full max-h-64 object-contain border rounded"
+                        className="max-w-full max-h-64 object-contain border rounded mx-auto"
                       />
                       <p className="text-xs text-gray-500 mt-1 capitalize">
                         {foto.tipo}
                       </p>
                       {foto.data && (
-                        <p className="text-xs text-gray-400">
+                        <p className="text-xs text-gray-400 text-center">
                           {new Date(foto.data).toLocaleDateString("pt-PT")}
                           {foto.hora && ` às ${foto.hora.slice(0, 5)}`}
                         </p>
@@ -974,29 +990,41 @@ function ConsultarPedidos() {
                   </div>
                 );
               })}
-              <div className="text-lg font-bold text-right pt-2">
-                Total:{" "}
-                {modalOrcamento.orcamento?.itens
-                  .reduce((acc, i) => acc + i.quantidade * i.preco_unitario, 0)
-                  .toFixed(2)}{" "}
-                €
-              </div>
-
-              {/* Duração estimada após o total */}
-              {modalOrcamento.orcamento?.duracao_estimada_horas && (
-                <div className="text-sm text-gray-600 text-right mt-1">
-                  Duração estimada:{" "}
-                  {parseFloat(
-                    modalOrcamento.orcamento.duracao_estimada_horas,
-                  ).toFixed(2)}{" "}
-                  horas
-                </div>
-              )}
-
-              <div className="text-xs text-gray-500 mt-2">
-                Estado: {modalOrcamento.orcamento?.estado}
-              </div>
             </div>
+
+            {/* Observações (após itens, antes do total) */}
+            {modalOrcamento.observacoes && (
+              <div className="mt-2 text-sm">
+                <span className="font-semibold">Observações:</span>{" "}
+                {modalOrcamento.observacoes}
+              </div>
+            )}
+
+            {/* Total */}
+            <div className="text-lg font-bold text-right pt-2">
+              Total:{" "}
+              {modalOrcamento.orcamento?.itens
+                .reduce((acc, i) => acc + i.quantidade * i.preco_unitario, 0)
+                .toFixed(2)}{" "}
+              €
+            </div>
+
+            {/* Duração estimada */}
+            {modalOrcamento.orcamento?.duracao_estimada_horas && (
+              <div className="text-sm text-gray-600 text-right mt-1">
+                Duração estimada:{" "}
+                {parseFloat(
+                  modalOrcamento.orcamento.duracao_estimada_horas,
+                ).toFixed(2)}{" "}
+                horas
+              </div>
+            )}
+
+            {/* Estado */}
+            <div className="text-xs text-gray-500 mt-2">
+              Estado: {modalOrcamento.orcamento?.estado}
+            </div>
+
             <div className="flex justify-end gap-2 mt-4">
               {modalOrcamento.orcamento?.estado === "enviado" && (
                 <>
@@ -1032,6 +1060,7 @@ function ConsultarPedidos() {
                     open: false,
                     orcamento: null,
                     pedidoId: null,
+                    observacoes: "",
                   })
                 }
                 className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 text-sm"
@@ -1066,6 +1095,59 @@ function ConsultarPedidos() {
                 className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
               >
                 Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de anomalias */}
+      {modalAnomalias.open && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 max-h-[90vh] overflow-auto">
+            <h3 className="text-xl font-bold mb-4 text-center">
+              {modalAnomalias.titulo}
+            </h3>
+            <div className="space-y-4">
+              {modalAnomalias.anomalias.length === 0 ? (
+                <p className="text-gray-500 text-center">
+                  Não há anomalias registadas.
+                </p>
+              ) : (
+                modalAnomalias.anomalias.map((anomalia, idx) => (
+                  <div
+                    key={idx}
+                    className="border border-red-200 rounded-lg p-3 bg-red-50"
+                  >
+                    <p className="text-sm font-medium text-red-800">
+                      {anomalia.justificacao}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {new Date(anomalia.data_hora).toLocaleString("pt-PT")}
+                    </p>
+                    <div className="mt-2 flex justify-center">
+                      {anomalia.foto_url ? (
+                        <img
+                          src={anomalia.foto_url}
+                          alt="Foto da anomalia"
+                          className="max-w-full max-h-64 object-contain border rounded"
+                        />
+                      ) : (
+                        <p className="text-xs text-gray-400 italic">Sem foto</p>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex justify-end mt-4">
+              <button
+                onClick={() =>
+                  setModalAnomalias({ open: false, titulo: "", anomalias: [] })
+                }
+                className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300"
+              >
+                Fechar
               </button>
             </div>
           </div>

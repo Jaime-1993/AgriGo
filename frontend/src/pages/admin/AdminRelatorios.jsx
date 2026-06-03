@@ -258,17 +258,10 @@ function AdminRelatorios() {
 
     setCarregandoDetalheServico((prev) => ({ ...prev, [servicoId]: true }));
     try {
-      const [servicoRes, registosRes] = await Promise.all([
-        api.get(`/api/servicos/${servicoId}`),
-        api.get(`/api/servicos/${servicoId}/registos-execucao`),
-      ]);
-
+      const servicoRes = await api.get(`/api/servicos/${servicoId}`);
       setDetalhesServicos((prev) => ({
         ...prev,
-        [servicoId]: {
-          ...servicoRes.data,
-          registos_execucao: registosRes.data,
-        },
+        [servicoId]: servicoRes.data,
       }));
     } catch (err) {
       console.error(err);
@@ -446,13 +439,12 @@ function AdminRelatorios() {
                               key={servico.id}
                               className="border border-gray-200 rounded-lg overflow-hidden"
                             >
-                              {/* Cabeçalho do acordeão - Fase 2 */}
+                              {/* Cabeçalho do acordeão */}
                               <div
                                 className={`flex flex-wrap justify-between items-center gap-2 p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
                                 onClick={() => {
-                                  if (!isExpanded) {
+                                  if (!isExpanded)
                                     buscarDetalhesServico(servico.id);
-                                  }
                                   setExpandedIdServicos(
                                     isExpanded ? null : servico.id,
                                   );
@@ -480,7 +472,7 @@ function AdminRelatorios() {
                                 </div>
                               </div>
 
-                              {/* Conteúdo do acordeão - Fase 3 */}
+                              {/* Conteúdo do acordeão - versão corrigida (usa detalhe.tarefas) */}
                               {isExpanded && (
                                 <div className="border-t border-gray-200 p-4 bg-gray-50">
                                   {carregandoDetalheServico[servico.id] ? (
@@ -498,17 +490,27 @@ function AdminRelatorios() {
                                           </p>
                                         );
 
-                                      const registosExecucao =
-                                        detalhe.registos_execucao || [];
+                                      const tarefas = detalhe.tarefas || [];
 
                                       return (
                                         <div className="space-y-4">
-                                          {registosExecucao.length === 0 ? (
+                                          {/* Observações */}
+                                          {detalhe.servico?.observacoes && (
+                                            <div>
+                                              <h4 className="font-semibold text-gray-800">
+                                                Observações
+                                              </h4>
+                                              <p className="text-sm text-gray-600">
+                                                {detalhe.servico.observacoes}
+                                              </p>
+                                            </div>
+                                          )}
+                                          {tarefas.length === 0 ? (
                                             <p className="text-sm text-gray-500">
                                               Nenhuma tarefa registada.
                                             </p>
                                           ) : (
-                                            registosExecucao.map((tarefa) => (
+                                            tarefas.map((tarefa) => (
                                               <div
                                                 key={tarefa.id}
                                                 className="border rounded-lg p-3 bg-white"
@@ -516,94 +518,163 @@ function AdminRelatorios() {
                                                 <h4 className="font-semibold text-gray-800">
                                                   {tarefa.descricao}
                                                 </h4>
-
-                                                {tarefa.registos.map(
-                                                  (registo, idx) => (
-                                                    <div
-                                                      key={idx}
-                                                      className="mt-3 pt-2 border-t first:mt-0 first:pt-0 first:border-t-0"
-                                                    >
-                                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-                                                        <p>
-                                                          <span className="text-gray-500">
-                                                            Data:
-                                                          </span>{" "}
-                                                          {new Date(
-                                                            registo.data_execucao,
+                                                <div className="mt-3">
+                                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                                                    <p>
+                                                      <span className="text-gray-500">
+                                                        Data de início:
+                                                      </span>{" "}
+                                                      {tarefa.data_hora_inicio_real
+                                                        ? new Date(
+                                                            tarefa.data_hora_inicio_real,
                                                           ).toLocaleDateString(
                                                             "pt-PT",
-                                                          )}
-                                                        </p>
-                                                        <p>
-                                                          <span className="text-gray-500">
-                                                            Horário:
-                                                          </span>{" "}
-                                                          {registo.hora_inicio?.slice(
-                                                            0,
-                                                            5,
-                                                          )}{" "}
-                                                          -{" "}
-                                                          {registo.hora_fim?.slice(
-                                                            0,
-                                                            5,
-                                                          )}
-                                                        </p>
-                                                        <p>
-                                                          <span className="text-gray-500">
-                                                            Funcionário:
-                                                          </span>{" "}
-                                                          {registo.funcionario_nome ||
-                                                            "-"}
-                                                        </p>
-                                                      </div>
+                                                          )
+                                                        : "—"}
+                                                    </p>
+                                                    <p>
+                                                      <span className="text-gray-500">
+                                                        Data de fim:
+                                                      </span>{" "}
+                                                      {tarefa.data_hora_fim_real
+                                                        ? new Date(
+                                                            tarefa.data_hora_fim_real,
+                                                          ).toLocaleDateString(
+                                                            "pt-PT",
+                                                          )
+                                                        : "—"}
+                                                    </p>
+                                                    <p>
+                                                      <span className="text-gray-500">
+                                                        Duração real:
+                                                      </span>{" "}
+                                                      {tarefa.duracao_real !==
+                                                        undefined &&
+                                                      tarefa.duracao_real !==
+                                                        null
+                                                        ? `${tarefa.duracao_real} h`
+                                                        : tarefa.data_hora_inicio_real &&
+                                                            tarefa.data_hora_fim_real
+                                                          ? (
+                                                              (new Date(
+                                                                tarefa.data_hora_fim_real,
+                                                              ) -
+                                                                new Date(
+                                                                  tarefa.data_hora_inicio_real,
+                                                                )) /
+                                                              3600000
+                                                            ).toFixed(2) + " h"
+                                                          : "—"}
+                                                    </p>
+                                                    <p>
+                                                      <span className="text-gray-500">
+                                                        Duração prevista:
+                                                      </span>{" "}
+                                                      {tarefa.horas_previstas} h
+                                                    </p>
+                                                  </div>
 
-                                                      {(registo.foto_antes_url ||
-                                                        registo.foto_depois_url) && (
-                                                        <button
-                                                          onClick={() =>
-                                                            abrirModalFotos(
-                                                              tarefa.descricao,
-                                                              [
-                                                                ...(registo.foto_antes_url
-                                                                  ? [
-                                                                      {
-                                                                        url: registo.foto_antes_url,
-                                                                        tipo: "Antes",
-                                                                      },
-                                                                    ]
-                                                                  : []),
-                                                                ...(registo.foto_depois_url
-                                                                  ? [
-                                                                      {
-                                                                        url: registo.foto_depois_url,
-                                                                        tipo: "Depois",
-                                                                      },
-                                                                    ]
-                                                                  : []),
-                                                              ],
-                                                            )
-                                                          }
-                                                          className="mt-2 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
-                                                        >
-                                                          Ver fotos
-                                                        </button>
-                                                      )}
-                                                    </div>
-                                                  ),
-                                                )}
+                                                  {(tarefa.foto_antes_url ||
+                                                    tarefa.foto_depois_url) && (
+                                                    <button
+                                                      onClick={() =>
+                                                        abrirModalFotos(
+                                                          tarefa.descricao,
+                                                          [
+                                                            ...(tarefa.foto_antes_url
+                                                              ? [
+                                                                  {
+                                                                    url: tarefa.foto_antes_url,
+                                                                    tipo: "Antes",
+                                                                  },
+                                                                ]
+                                                              : []),
+                                                            ...(tarefa.foto_depois_url
+                                                              ? [
+                                                                  {
+                                                                    url: tarefa.foto_depois_url,
+                                                                    tipo: "Depois",
+                                                                  },
+                                                                ]
+                                                              : []),
+                                                          ],
+                                                        )
+                                                      }
+                                                      className="mt-2 bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                    >
+                                                      Ver fotos
+                                                    </button>
+                                                  )}
+                                                </div>
                                               </div>
                                             ))
                                           )}
 
-                                          {/* Data de conclusão do serviço */}
+                                          {/* Anomalias */}
+                                          {detalhe.anomalias &&
+                                            detalhe.anomalias.length > 0 && (
+                                              <div>
+                                                <h4 className="font-semibold text-gray-800 mb-2">
+                                                  Anomalias
+                                                </h4>
+                                                <div className="space-y-2">
+                                                  {detalhe.anomalias.map(
+                                                    (anomalia) => (
+                                                      <div
+                                                        key={anomalia.id}
+                                                        className="border border-red-200 rounded-lg p-3 bg-red-50"
+                                                      >
+                                                        <p className="text-sm font-medium text-red-800">
+                                                          {
+                                                            anomalia.justificacao
+                                                          }
+                                                        </p>
+                                                        <div className="flex justify-between items-center mt-2">
+                                                          <p className="text-xs text-gray-500">
+                                                            {new Date(
+                                                              anomalia.data_hora,
+                                                            ).toLocaleString(
+                                                              "pt-PT",
+                                                            )}
+                                                            {anomalia.tarefa_descricao &&
+                                                              ` - ${anomalia.tarefa_descricao}`}
+                                                          </p>
+                                                          {anomalia.foto_url && (
+                                                            <button
+                                                              onClick={() =>
+                                                                abrirModalFotos(
+                                                                  "Foto da anomalia",
+                                                                  [
+                                                                    {
+                                                                      url: anomalia.foto_url,
+                                                                      tipo: "Anomalia",
+                                                                    },
+                                                                  ],
+                                                                )
+                                                              }
+                                                              className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1 rounded"
+                                                            >
+                                                              Ver foto
+                                                            </button>
+                                                          )}
+                                                        </div>
+                                                      </div>
+                                                    ),
+                                                  )}
+                                                </div>
+                                              </div>
+                                            )}
+
                                           <div className="pt-3 border-t border-gray-200">
                                             <p className="text-sm text-gray-600">
                                               <span className="font-semibold">
                                                 Data de conclusão do serviço:
                                               </span>{" "}
-                                              {new Date(
-                                                servico.data_fim_real,
-                                              ).toLocaleDateString("pt-PT")}
+                                              {servico.data_fim_real
+                                                ? new Date(
+                                                    servico.data_fim_real,
+                                                  ).toLocaleDateString("pt-PT")
+                                                : "—"}
                                             </p>
                                           </div>
                                         </div>

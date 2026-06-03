@@ -254,6 +254,18 @@ function FuncionarioProximosServicos() {
                                       </div>
                                     )}
 
+                                    {/* Observações */}
+                                    {servicoData.observacoes && (
+                                      <div>
+                                        <h4 className="font-semibold text-gray-800">
+                                          Observações
+                                        </h4>
+                                        <p className="text-sm text-gray-600">
+                                          {servicoData.observacoes}
+                                        </p>
+                                      </div>
+                                    )}
+
                                     {/* Localização com mapa */}
                                     <div className="text-sm text-gray-500">
                                       <p className="font-semibold text-gray-800 mb-1">

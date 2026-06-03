@@ -36,7 +36,6 @@ function AdminServicosAgendados() {
 
   const buscarDetalhes = async (servicoId) => {
     if (detalhes[servicoId]) return;
-
     setCarregandoDetalhe((prev) => ({ ...prev, [servicoId]: true }));
     try {
       const res = await api.get(`/api/servicos/${servicoId}`);
@@ -57,10 +56,8 @@ function AdminServicosAgendados() {
     const data = new Date(servico.data_inicio_prevista);
     const ano = data.getFullYear();
     const mes = data.getMonth();
-
     if (anoSelecionado && ano !== parseInt(anoSelecionado)) return false;
     if (mesSelecionado !== "" && mes !== parseInt(mesSelecionado)) return false;
-
     return true;
   });
 
@@ -120,7 +117,6 @@ function AdminServicosAgendados() {
             )}
 
             <div className="flex gap-4 mb-4">
-              {/* Filtro por Mês */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Mês
@@ -133,15 +129,12 @@ function AdminServicosAgendados() {
                   <option value="">Todos</option>
                   {getMesesOpcoes().map((mes, index) => (
                     <option key={index} value={index}>
-                      {" "}
-                      {/* value = index (número) */}
                       {mes}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Filtro por Ano */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Ano
@@ -181,9 +174,7 @@ function AdminServicosAgendados() {
                       <div
                         className={`flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
                         onClick={() => {
-                          if (!isExpanded) {
-                            buscarDetalhes(servico.id);
-                          }
+                          if (!isExpanded) buscarDetalhes(servico.id);
                           setExpandedId(isExpanded ? null : servico.id);
                         }}
                       >
@@ -219,6 +210,37 @@ function AdminServicosAgendados() {
                               const equipamentos = detalhe.equipamentos || [];
                               const consumiveis = detalhe.consumiveis || [];
 
+                              // Calcular equipamentos com total de horas (a partir das tarefas)
+                              const equipamentosMap = new Map();
+                              tarefas.forEach((tarefa) => {
+                                const eqId = tarefa.equipamento_id;
+                                if (eqId && tarefa.horas_previstas) {
+                                  let nome = `Equipamento ${eqId}`;
+                                  const eqInfo = equipamentos.find(
+                                    (e) => e.id === eqId,
+                                  );
+                                  if (eqInfo)
+                                    nome =
+                                      eqInfo.equipamento_nome ||
+                                      eqInfo.nome ||
+                                      nome;
+                                  const horas =
+                                    parseFloat(tarefa.horas_previstas) || 0;
+                                  if (equipamentosMap.has(eqId)) {
+                                    equipamentosMap.get(eqId).totalHoras +=
+                                      horas;
+                                  } else {
+                                    equipamentosMap.set(eqId, {
+                                      nome,
+                                      totalHoras: horas,
+                                    });
+                                  }
+                                }
+                              });
+                              const equipamentosComHoras = Array.from(
+                                equipamentosMap.values(),
+                              ).filter((eq) => eq.totalHoras > 0);
+
                               return (
                                 <div className="space-y-4">
                                   {/* Cliente */}
@@ -236,7 +258,7 @@ function AdminServicosAgendados() {
                                     </p>
                                   </div>
 
-                                  {/* Datas */}
+                                  {/* Datas - apenas previstas */}
                                   <div>
                                     <h4 className="font-semibold text-gray-800">
                                       Datas
@@ -255,18 +277,6 @@ function AdminServicosAgendados() {
                                           ).toLocaleDateString("pt-PT")
                                         : "—"}
                                     </p>
-                                    {servicoData.data_inicio_real && (
-                                      <p className="text-sm">
-                                        Real:{" "}
-                                        {new Date(
-                                          servicoData.data_inicio_real,
-                                        ).toLocaleDateString("pt-PT")}{" "}
-                                        -{" "}
-                                        {new Date(
-                                          servicoData.data_fim_real,
-                                        ).toLocaleDateString("pt-PT")}
-                                      </p>
-                                    )}
                                   </div>
 
                                   {/* Funcionários alocados */}
@@ -278,7 +288,7 @@ function AdminServicosAgendados() {
                                       <div className="space-y-1">
                                         {funcionarios.map((f) => (
                                           <p
-                                            key={f.funcionario_id}
+                                            key={f.funcionario_id || f.id}
                                             className="text-sm"
                                           >
                                             {f.funcionario_nome || f.nome}
@@ -288,38 +298,81 @@ function AdminServicosAgendados() {
                                     </div>
                                   )}
 
-                                  {/* Equipamentos alocados */}
-                                  {equipamentos.length > 0 && (
+                                  {/* Equipamentos alocados com horas */}
+                                  {equipamentosComHoras.length > 0 && (
                                     <div>
                                       <h4 className="font-semibold text-gray-800 mb-2">
                                         Equipamentos alocados
                                       </h4>
                                       <div className="space-y-1">
-                                        {equipamentos.map((e) => (
-                                          <p key={e.id} className="text-sm">
-                                            {e.equipamento_nome} -{" "}
-                                            {e.horas_utilizadas} horas
+                                        {equipamentosComHoras.map((eq, idx) => (
+                                          <p key={idx} className="text-sm">
+                                            {eq.nome} -{" "}
+                                            {eq.totalHoras.toFixed(2)} horas
                                           </p>
                                         ))}
                                       </div>
                                     </div>
                                   )}
 
-                                  {/* Consumíveis alocados */}
+                                  {/* Consumíveis alocados - quantidade prevista (agrupados e somados) */}
                                   {consumiveis.length > 0 && (
                                     <div>
                                       <h4 className="font-semibold text-gray-800 mb-2">
                                         Consumíveis alocados
                                       </h4>
                                       <div className="space-y-1">
-                                        {consumiveis.map((c) => (
-                                          <p key={c.id} className="text-sm">
-                                            {c.consumivel_nome}:{" "}
-                                            {c.quantidade_usada}{" "}
-                                            {c.unidade || "unidades"}
+                                        {Object.values(
+                                          consumiveis.reduce((acc, c) => {
+                                            const nome =
+                                              c.consumivel_nome || c.nome;
+                                            const unidade =
+                                              c.unidade || "unidades";
+                                            // Converter a quantidade para número (float)
+                                            let qtd =
+                                              c.quantidade_prevista !==
+                                                undefined &&
+                                              c.quantidade_prevista !== null
+                                                ? parseFloat(
+                                                    c.quantidade_prevista,
+                                                  )
+                                                : c.quantidade_usada !==
+                                                      undefined &&
+                                                    c.quantidade_usada !== null
+                                                  ? parseFloat(
+                                                      c.quantidade_usada,
+                                                    )
+                                                  : 0;
+                                            if (isNaN(qtd)) qtd = 0;
+                                            if (!acc[nome]) {
+                                              acc[nome] = {
+                                                nome,
+                                                unidade,
+                                                total: 0,
+                                              };
+                                            }
+                                            acc[nome].total += qtd;
+                                            return acc;
+                                          }, {}),
+                                        ).map((item, idx) => (
+                                          <p key={idx} className="text-sm">
+                                            {item.nome}: {item.total.toFixed(2)}{" "}
+                                            {item.unidade}
                                           </p>
                                         ))}
                                       </div>
+                                    </div>
+                                  )}
+
+                                  {/* Observações */}
+                                  {servicoData.observacoes && (
+                                    <div>
+                                      <h4 className="font-semibold text-gray-800">
+                                        Observações
+                                      </h4>
+                                      <p className="text-sm text-gray-600">
+                                        {servicoData.observacoes}
+                                      </p>
                                     </div>
                                   )}
 

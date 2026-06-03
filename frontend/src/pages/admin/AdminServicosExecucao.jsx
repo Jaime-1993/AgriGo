@@ -12,7 +12,6 @@ function AdminServicosExecucao() {
   const [expandedId, setExpandedId] = useState(null);
   const [detalhes, setDetalhes] = useState({});
   const [carregandoDetalhe, setCarregandoDetalhe] = useState({});
-  const [registosTarefa, setRegistosTarefa] = useState({});
   const [modalFotos, setModalFotos] = useState({
     open: false,
     titulo: "",
@@ -45,12 +44,7 @@ function AdminServicosExecucao() {
     try {
       const res = await api.get(`/api/servicos/${servicoId}`);
       setDetalhes((prev) => ({ ...prev, [servicoId]: res.data }));
-
-      // Buscar registos de tarefa (execução) para este serviço
-      const registosRes = await api.get(
-        `/api/servicos/${servicoId}/registos-tarefa`,
-      );
-      setRegistosTarefa((prev) => ({ ...prev, [servicoId]: registosRes.data }));
+      // Chamada a /registos-tarefa removida – no v2.0 os dados de execução estão nas tarefas
     } catch (err) {
       console.error(err);
     } finally {
@@ -58,20 +52,14 @@ function AdminServicosExecucao() {
     }
   };
 
-  const getTarefaStatus = (tarefa, registosTarefa) => {
-    const registo = registosTarefa?.find(
-      (r) => r.tarefa_servico_id === tarefa.id,
-    );
-    if (!registo)
-      return { texto: "Não iniciada", cor: "bg-gray-100 text-gray-600" };
-    if (
-      registo.hora_inicio &&
-      registo.hora_fim &&
-      registo.hora_inicio !== registo.hora_fim
-    ) {
+  const getTarefaStatus = (tarefa) => {
+    if (tarefa.data_hora_fim_real) {
       return { texto: "Concluída", cor: "bg-green-100 text-green-700" };
     }
-    return { texto: "Em execução", cor: "bg-blue-100 text-blue-700" };
+    if (tarefa.data_hora_inicio_real) {
+      return { texto: "Em execução", cor: "bg-blue-100 text-blue-700" };
+    }
+    return { texto: "Não iniciada", cor: "bg-gray-100 text-gray-600" };
   };
 
   const abrirModalFotos = (titulo, fotos) => {
@@ -346,18 +334,23 @@ function AdminServicosExecucao() {
                                         </h4>
                                         <div className="space-y-3">
                                           {detalhe.tarefas.map((tarefa) => {
-                                            const status = getTarefaStatus(
-                                              tarefa,
-                                              registosTarefa[servico.id],
-                                            );
-                                            const registo = registosTarefa[
-                                              servico.id
-                                            ]?.find(
-                                              (r) =>
-                                                r.tarefa_servico_id ===
-                                                tarefa.id,
-                                            );
-
+                                            const status =
+                                              getTarefaStatus(tarefa);
+                                            // Calcular duração real se ambos os timestamps existirem
+                                            let duracaoReal = null;
+                                            if (
+                                              tarefa.data_hora_inicio_real &&
+                                              tarefa.data_hora_fim_real
+                                            ) {
+                                              const inicio = new Date(
+                                                tarefa.data_hora_inicio_real,
+                                              );
+                                              const fim = new Date(
+                                                tarefa.data_hora_fim_real,
+                                              );
+                                              duracaoReal =
+                                                (fim - inicio) / (1000 * 3600);
+                                            }
                                             return (
                                               <div
                                                 key={tarefa.id}
@@ -368,10 +361,7 @@ function AdminServicosExecucao() {
                                                     <p className="font-medium">
                                                       {tarefa.descricao}
                                                     </p>
-                                                    <p className="text-xs text-gray-500 mt-0.5">
-                                                      {tarefa.nome ||
-                                                        tarefa.tarefa_nome}
-                                                    </p>
+                                                    {/* Linha duplicada removida */}
                                                   </div>
                                                   <span
                                                     className={`text-xs px-2 py-0.5 rounded-full ${status.cor}`}
@@ -389,79 +379,75 @@ function AdminServicosExecucao() {
                                                     {tarefa.horas_previstas} h
                                                   </p>
 
-                                                  {/* Duração efectiva (se existir) */}
-                                                  {tarefa.horas_efectivas && (
+                                                  {/* Duração real (calculada) */}
+                                                  {duracaoReal !== null && (
                                                     <p className="text-sm">
                                                       <span className="text-gray-500">
                                                         Duração efectiva:
                                                       </span>{" "}
-                                                      {tarefa.horas_efectivas} h
+                                                      {duracaoReal.toFixed(2)} h
                                                     </p>
                                                   )}
 
-                                                  {/* Horário e duração real */}
-                                                  {registo && (
+                                                  {/* Horário real (se iniciada) */}
+                                                  {tarefa.data_hora_inicio_real && (
                                                     <div className="flex flex-wrap gap-4 text-sm">
-                                                      {registo.hora_inicio && (
-                                                        <span>
-                                                          <span className="text-gray-500">
-                                                            Início:
-                                                          </span>{" "}
-                                                          {registo.hora_inicio.slice(
-                                                            0,
-                                                            5,
-                                                          )}
-                                                        </span>
-                                                      )}
-                                                      {registo.hora_fim &&
-                                                        registo.hora_inicio !==
-                                                          registo.hora_fim && (
-                                                          <>
-                                                            <span>
-                                                              <span className="text-gray-500">
-                                                                Fim:
-                                                              </span>{" "}
-                                                              {registo.hora_fim.slice(
-                                                                0,
-                                                                5,
-                                                              )}
-                                                            </span>
-                                                            <span>
-                                                              <span className="text-gray-500">
-                                                                Total:
-                                                              </span>{" "}
-                                                              {(() => {
-                                                                const inicio =
-                                                                  new Date(
-                                                                    `1970-01-01T${registo.hora_inicio}Z`,
-                                                                  );
-                                                                const fim =
-                                                                  new Date(
-                                                                    `1970-01-01T${registo.hora_fim}Z`,
-                                                                  );
-                                                                const diffHoras =
-                                                                  (fim -
-                                                                    inicio) /
-                                                                  (1000 * 3600);
-                                                                return `${diffHoras.toFixed(2)} h`;
-                                                              })()}
-                                                            </span>
-                                                          </>
+                                                      <span>
+                                                        <span className="text-gray-500">
+                                                          Início:
+                                                        </span>{" "}
+                                                        {new Date(
+                                                          tarefa.data_hora_inicio_real,
+                                                        ).toLocaleTimeString(
+                                                          "pt-PT",
+                                                          {
+                                                            hour: "2-digit",
+                                                            minute: "2-digit",
+                                                          },
                                                         )}
+                                                      </span>
+                                                      {tarefa.data_hora_fim_real && (
+                                                        <>
+                                                          <span>
+                                                            <span className="text-gray-500">
+                                                              Fim:
+                                                            </span>{" "}
+                                                            {new Date(
+                                                              tarefa.data_hora_fim_real,
+                                                            ).toLocaleTimeString(
+                                                              "pt-PT",
+                                                              {
+                                                                hour: "2-digit",
+                                                                minute:
+                                                                  "2-digit",
+                                                              },
+                                                            )}
+                                                          </span>
+                                                          <span>
+                                                            <span className="text-gray-500">
+                                                              Total:
+                                                            </span>{" "}
+                                                            {duracaoReal.toFixed(
+                                                              2,
+                                                            )}{" "}
+                                                            h
+                                                          </span>
+                                                        </>
+                                                      )}
                                                     </div>
                                                   )}
                                                 </div>
 
-                                                {/* Botões de fotos */}
+                                                {/* Botões de fotos (usando campos directos da tarefa) */}
                                                 <div className="mt-2 flex flex-wrap gap-2">
-                                                  {registo?.foto_antes_url && (
+                                                  {tarefa.foto_antes_url && (
                                                     <button
                                                       onClick={() =>
                                                         abrirModalFotos(
                                                           `Foto de início - ${tarefa.descricao}`,
                                                           [
                                                             {
-                                                              url: registo.foto_antes_url,
+                                                              url: tarefa.foto_antes_url,
                                                               tipo: "Início",
                                                             },
                                                           ],
@@ -472,14 +458,14 @@ function AdminServicosExecucao() {
                                                       Ver foto de início
                                                     </button>
                                                   )}
-                                                  {registo?.foto_depois_url && (
+                                                  {tarefa.foto_depois_url && (
                                                     <button
                                                       onClick={() =>
                                                         abrirModalFotos(
                                                           `Foto de fim - ${tarefa.descricao}`,
                                                           [
                                                             {
-                                                              url: registo.foto_depois_url,
+                                                              url: tarefa.foto_depois_url,
                                                               tipo: "Fim",
                                                             },
                                                           ],
