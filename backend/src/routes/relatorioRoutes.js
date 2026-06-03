@@ -3,12 +3,12 @@ const router = express.Router();
 const db = require("../config/db");
 const authenticateToken = require("../middlewares/authMiddleware");
 
-// Helper: validar formato de data YYYY-MM-DD
+// Valida formato de data YYYY-MM-DD
 function isValidDate(dateString) {
   return /^\d{4}-\d{2}-\d{2}$/.test(dateString);
 }
 
-// Middleware de autenticação e admin
+// Aplica autenticação e verificação de administrador
 router.use(authenticateToken);
 router.use((req, res, next) => {
   if (req.user.perfil !== "administrador") {
@@ -17,7 +17,8 @@ router.use((req, res, next) => {
   next();
 });
 
-/// 3.2.11.1. GET /api/admin/relatorios/rentabilidade-servicos (v2.0)
+// GET /api/admin/relatorios/rentabilidade-servicos
+// Relatório de rentabilidade por serviço (valor faturado vs custos de mão de obra, equipamentos e consumíveis, com desconto de pausas)
 router.get("/rentabilidade-servicos", async (req, res) => {
   const { dataInicio, dataFim } = req.query;
   try {
@@ -128,7 +129,8 @@ router.get("/rentabilidade-servicos", async (req, res) => {
   }
 });
 
-// 3.2.11.2. GET /api/admin/relatorios/rentabilidade-clientes (v2.0)
+// GET /api/admin/relatorios/rentabilidade-clientes
+// Relatório de rentabilidade agregado por cliente (total de serviços, valor faturado e custos)
 router.get("/rentabilidade-clientes", async (req, res) => {
   const { dataInicio, dataFim } = req.query;
   try {
@@ -244,7 +246,8 @@ router.get("/rentabilidade-clientes", async (req, res) => {
   }
 });
 
-// 3.2.11.3. GET /api/admin/relatorios/eficiencia-horas/tarefas (com desconto de pausas)
+// GET /api/admin/relatorios/eficiencia-horas/tarefas
+// Relatório de eficiência por tarefa (horas previstas vs efectivas, com desconto de pausas)
 router.get("/eficiencia-horas/tarefas", async (req, res) => {
   const { dataInicio, dataFim, servicoId } = req.query;
   try {
@@ -311,6 +314,8 @@ router.get("/eficiencia-horas/tarefas", async (req, res) => {
   }
 });
 
+// GET /api/admin/relatorios/eficiencia-horas/servicos
+// Relatório de eficiência agregado por serviço (média de eficiência das tarefas, com desconto de pausas)
 router.get("/eficiencia-horas/servicos", async (req, res) => {
   const { dataInicio, dataFim, servicoId } = req.query;
   try {
@@ -375,7 +380,8 @@ router.get("/eficiencia-horas/servicos", async (req, res) => {
   }
 });
 
-// 3.2.11.5. GET /api/admin/relatorios/top-consumiveis (v2.0)
+// GET /api/admin/relatorios/top-consumiveis
+// Lista os consumíveis mais utilizados (quantidade total e custo, com filtro de data)
 router.get("/top-consumiveis", async (req, res) => {
   const { dataInicio, dataFim } = req.query;
   try {
@@ -417,6 +423,7 @@ router.get("/top-consumiveis", async (req, res) => {
 });
 
 // GET /api/admin/relatorios/pedidos-arquivados
+// Estatísticas de pedidos arquivados (total, percentagem, motivos, com filtro de data)
 router.get("/pedidos-arquivados", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador") {
     return res.status(403).json({ erro: "Apenas administradores" });
@@ -432,13 +439,11 @@ router.get("/pedidos-arquivados", authenticateToken, async (req, res) => {
     params.push(dataInicio);
   }
   if (dataFim) {
-    // Ajusta a data fim para o final do dia (23:59:59)
     whereClause += ` AND p.data_criacao <= ($${idx++}::date + interval '1 day' - interval '1 second')`;
     params.push(dataFim);
   }
 
   try {
-    // Total de pedidos com orçamento no período
     const totalPedidosQuery = `
       SELECT COUNT(DISTINCT p.id) AS total
       FROM pedido p
@@ -448,7 +453,6 @@ router.get("/pedidos-arquivados", authenticateToken, async (req, res) => {
     const totalPedidosRes = await db.query(totalPedidosQuery, params);
     const totalPedidos = parseInt(totalPedidosRes.rows[0].total, 10);
 
-    // Total de pedidos arquivados no período
     const totalArquivadosQuery = `
       SELECT COUNT(DISTINCT p.id) AS total
       FROM pedido p
@@ -462,7 +466,6 @@ router.get("/pedidos-arquivados", authenticateToken, async (req, res) => {
     const totalArquivadosRes = await db.query(totalArquivadosQuery, params);
     const totalArquivados = parseInt(totalArquivadosRes.rows[0].total, 10);
 
-    // Motivos (observações) e contagens
     const motivosQuery = `
       SELECT oe.observacao, COUNT(DISTINCT p.id) AS quantidade
       FROM pedido p

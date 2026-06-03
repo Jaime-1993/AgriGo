@@ -3,15 +3,15 @@ const router = express.Router();
 const db = require("../config/db");
 const authenticateToken = require("../middlewares/authMiddleware");
 
-// Middleware de autenticação aplicado a todas as rotas deste router
+// Aplica autenticação a todas as rotas deste router
 router.use(authenticateToken);
 
-// POST /api/pedidos - criar novo pedido
+// POST /api/pedidos
+// Cliente cria um novo pedido (serviços selecionados, data preferencial, localização)
 router.post("/", async (req, res) => {
-  const cliente_id = req.user.id; // do token (perfil é cliente)
+  const cliente_id = req.user.id;
   const { observacoes, data_preferencial, localizacao, servicos } = req.body;
 
-  // Validações básicas (removida a exigência de servicos não vazio)
   if (!data_preferencial || !localizacao) {
     return res.status(400).json({
       erro: "data_preferencial e localizacao são obrigatórios",
@@ -19,7 +19,6 @@ router.post("/", async (req, res) => {
   }
 
   try {
-    // Inserir o pedido
     const resultPedido = await db.query(
       `INSERT INTO pedido (cliente_id, observacoes, data_preferencial, localizacao, estado)
        VALUES ($1, $2, $3, $4, 'pendente')
@@ -28,7 +27,6 @@ router.post("/", async (req, res) => {
     );
     const pedido = resultPedido.rows[0];
 
-    // Inserir os serviços do pedido (apenas se houver)
     if (servicos && Array.isArray(servicos) && servicos.length > 0) {
       for (const item of servicos) {
         const { servico_parametrizado_id, quantidade } = item;
@@ -45,7 +43,6 @@ router.post("/", async (req, res) => {
       }
     }
 
-    // Procurar os serviços inseridos para devolver no response
     const servicosInseridos = await db.query(
       `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
        FROM pedido_servico ps
@@ -64,7 +61,8 @@ router.post("/", async (req, res) => {
   }
 });
 
-// GET /api/pedidos/admin - listar todos os pedidos (apenas admin)
+// GET /api/pedidos/admin
+// Lista todos os pedidos (admin, com filtro opcional por estado)
 router.get("/admin", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador") {
     return res.status(403).json({ erro: "Apenas administradores" });
@@ -86,7 +84,7 @@ router.get("/admin", authenticateToken, async (req, res) => {
 
   try {
     const result = await db.query(query, params);
-    // Buscar os serviços de cada pedido
+
     for (let pedido of result.rows) {
       const servicosRes = await db.query(
         `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
@@ -105,6 +103,7 @@ router.get("/admin", authenticateToken, async (req, res) => {
 });
 
 // GET /api/pedidos/admin/orcamentos-pendentes
+// Lista pedidos com orçamento enviado ainda não aprovado/rejeitado (admin)
 router.get(
   "/admin/orcamentos-pendentes",
   authenticateToken,
@@ -134,9 +133,7 @@ router.get(
          ORDER BY p.data_criacao DESC`,
       );
 
-      // Processar cada pedido
       for (let pedido of result.rows) {
-        // Buscar serviços do pedido
         const servicosRes = await db.query(
           `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
            FROM pedido_servico ps
@@ -146,7 +143,6 @@ router.get(
         );
         pedido.servicos = servicosRes.rows;
 
-        // Buscar TODAS as versões do orçamento (histórico)
         const versoesRes = await db.query(
           `SELECT vo.id as versao_id, vo.versao, o.duracao_estimada_horas,
           (SELECT estado FROM orcamento_estado WHERE versao_id = vo.id ORDER BY data_hora DESC LIMIT 1) as estado,
@@ -185,7 +181,8 @@ router.get(
   },
 );
 
-// GET /api/pedidos/admin/orcamentos-rejeitados - pedidos com orçamento rejeitado (e sem versão posterior enviada/aprovada)
+// GET /api/pedidos/admin/orcamentos-rejeitados
+// Lista pedidos com orçamento rejeitado sem nova versão enviada/aprovada (admin)
 router.get(
   "/admin/orcamentos-rejeitados",
   authenticateToken,
@@ -217,9 +214,8 @@ router.get(
          )
        ORDER BY p.data_criacao DESC`,
       );
-      // Buscar serviços e orçamento rejeitado para cada pedido (igual ao pendentes)
+
       for (let pedido of result.rows) {
-        // Serviços
         const servicosRes = await db.query(
           `SELECT ps.servico_parametrizado_id, ps.quantidade, sp.nome
          FROM pedido_servico ps
@@ -229,7 +225,6 @@ router.get(
         );
         pedido.servicos = servicosRes.rows;
 
-        // Buscar a versão rejeitada (última rejeitada)
         const orcamentoRes = await db.query(
           `SELECT o.id as orcamento_id, vo.id as versao_id, vo.versao, o.duracao_estimada_horas, oe.estado
          FROM orcamento o
@@ -262,7 +257,8 @@ router.get(
   },
 );
 
-// GET /api/pedidos - listar pedidos do cliente
+// GET /api/pedidos
+// Lista os pedidos do cliente autenticado (com estado do orçamento e serviços)
 router.get("/", authenticateToken, async (req, res) => {
   const cliente_id = req.user.id;
   try {
@@ -291,7 +287,8 @@ router.get("/", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/pedidos/admin/para-agendar - pedidos aprovados sem serviço
+// GET /api/pedidos/admin/para-agendar
+// Lista pedidos com orçamento aprovado e ainda sem serviço criado (usado no agendamento)
 router.get("/admin/para-agendar", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador") {
     return res.status(403).json({ erro: "Apenas administradores" });
@@ -314,7 +311,6 @@ router.get("/admin/para-agendar", authenticateToken, async (req, res) => {
          AND NOT EXISTS (SELECT 1 FROM servico s WHERE s.pedido_id = p.id)
        ORDER BY p.data_criacao DESC`,
     );
-    // Buscar serviços de cada pedido (para mostrar no frontend)
     for (let pedido of result.rows) {
       const servicosRes = await db.query(
         `SELECT os.servico_parametrizado_id, os.quantidade, sp.nome
@@ -340,7 +336,8 @@ router.get("/admin/para-agendar", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/pedidos/:id - obter detalhe de um pedido específico
+// GET /api/pedidos/:id
+// Obtém detalhes de um pedido específico (cliente só vê os seus)
 router.get("/:id", async (req, res) => {
   const cliente_id = req.user.id;
   const pedidoId = parseInt(req.params.id);
@@ -370,9 +367,9 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// PUT /api/pedidos/:id/arquivar - arquivar pedido (apenas administrador)
+// PUT /api/pedidos/:id/arquivar
+// Administrador arquiva um pedido (muda estado para concluído e regista estado arquivado no orçamento)
 router.put("/:id/arquivar", authenticateToken, async (req, res) => {
-  // 1. Verificar se é administrador
   if (req.user.perfil !== "administrador") {
     return res.status(403).json({ erro: "Apenas administradores" });
   }
@@ -382,8 +379,7 @@ router.put("/:id/arquivar", authenticateToken, async (req, res) => {
     return res.status(400).json({ erro: "ID inválido" });
   }
 
-  // Receber o motivo do body
-  const { motivo } = req.body; // "falta_aprovacao" ou "rejeicao"
+  const { motivo } = req.body;
 
   let observacao;
   if (motivo === "rejeicao") {
@@ -393,7 +389,6 @@ router.put("/:id/arquivar", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Verificar se o pedido existe
     const pedidoRes = await db.query(
       "SELECT id, estado FROM pedido WHERE id = $1",
       [pedidoId],
@@ -408,7 +403,6 @@ router.put("/:id/arquivar", authenticateToken, async (req, res) => {
       return res.status(400).json({ erro: "Pedido já está concluído" });
     }
 
-    // Verificar se o pedido tem orçamento
     const orcRes = await db.query(
       "SELECT id FROM orcamento WHERE pedido_id = $1",
       [pedidoId],
@@ -418,7 +412,6 @@ router.put("/:id/arquivar", authenticateToken, async (req, res) => {
     }
     const orcamentoId = orcRes.rows[0].id;
 
-    // Obter a versão ativa do orçamento
     const versaoRes = await db.query(
       `SELECT id FROM versao_orcamento 
        WHERE orcamento_id = $1 
@@ -466,9 +459,9 @@ router.put("/:id/arquivar", authenticateToken, async (req, res) => {
   }
 });
 
-// PUT /api/pedidos/:id/desistir - cliente desiste do pedido
+// PUT /api/pedidos/:id/desistir
+// Cliente desiste de um pedido pendente ou orçamentado (cria orçamento dummy se necessário)
 router.put("/:id/desistir", authenticateToken, async (req, res) => {
-  // 1. Verificar se é cliente
   if (req.user.perfil !== "cliente") {
     return res.status(403).json({ erro: "Apenas clientes podem desistir" });
   }
@@ -479,7 +472,6 @@ router.put("/:id/desistir", authenticateToken, async (req, res) => {
   }
 
   try {
-    // 2. Verificar se o pedido existe e pertence ao cliente
     const pedidoRes = await db.query(
       "SELECT id, estado, cliente_id FROM pedido WHERE id = $1",
       [pedidoId],
@@ -490,12 +482,10 @@ router.put("/:id/desistir", authenticateToken, async (req, res) => {
 
     const pedido = pedidoRes.rows[0];
 
-    // 3. Verificar se o pedido pertence ao cliente autenticado
     if (pedido.cliente_id !== req.user.id) {
       return res.status(403).json({ erro: "Este pedido não lhe pertence" });
     }
 
-    // 4. Verificar se o pedido está no estado correto para desistir
     if (!["pendente", "orçamentado"].includes(pedido.estado)) {
       return res.status(400).json({
         erro: "Apenas pedidos pendentes ou com orçamento podem ser cancelados",
@@ -507,13 +497,11 @@ router.put("/:id/desistir", authenticateToken, async (req, res) => {
     try {
       await client.query("BEGIN");
 
-      // 5. Atualizar estado do pedido para 'concluído'
       await client.query(
         "UPDATE pedido SET estado = 'concluído' WHERE id = $1",
         [pedidoId],
       );
 
-      // 6. Verificar se o pedido tem orçamento
       const orcRes = await client.query(
         "SELECT id FROM orcamento WHERE pedido_id = $1",
         [pedidoId],
@@ -534,19 +522,16 @@ router.put("/:id/desistir", authenticateToken, async (req, res) => {
         }
       }
 
-      // 7. Se não existir versão, criar um orçamento dummy
       if (!versaoId) {
-        // Buscar o primeiro administrador disponível
         const adminRes = await client.query(
           "SELECT id FROM administrador LIMIT 1",
         );
 
-        let adminId = 1; // fallback
+        let adminId = 1;
         if (adminRes.rows.length > 0) {
           adminId = adminRes.rows[0].id;
         }
 
-        // Criar orçamento dummy
         const newOrcamento = await client.query(
           `INSERT INTO orcamento (pedido_id, duracao_estimada_horas)
            VALUES ($1, 0) RETURNING id`,
@@ -554,7 +539,6 @@ router.put("/:id/desistir", authenticateToken, async (req, res) => {
         );
         const newOrcamentoId = newOrcamento.rows[0].id;
 
-        // Criar versão 1 do orçamento dummy
         const newVersao = await client.query(
           `INSERT INTO versao_orcamento (orcamento_id, versao, criado_por)
            VALUES ($1, 1, $2) RETURNING id`,
@@ -563,7 +547,6 @@ router.put("/:id/desistir", authenticateToken, async (req, res) => {
         versaoId = newVersao.rows[0].id;
       }
 
-      // 8. Registar estado 'arquivado' no orçamento com observação
       await client.query(
         `INSERT INTO orcamento_estado (versao_id, estado, observacao)
          VALUES ($1, $2, $3)`,

@@ -3,7 +3,7 @@ const router = express.Router();
 const db = require("../config/db");
 const authenticateToken = require("../middlewares/authMiddleware");
 
-// Helper: verificar se o utilizador é administrador
+// Verifica se o utilizador autenticado é administrador
 function isAdmin(req, res, next) {
   if (req.user.perfil !== "administrador") {
     return res.status(403).json({ erro: "Apenas administradores" });
@@ -11,7 +11,7 @@ function isAdmin(req, res, next) {
   next();
 }
 
-// Helper: verificar se um serviço pertence a um cliente
+// Verifica se um serviço pertence a um cliente (usado nas permissões)
 async function isServicoDoCliente(servicoId, clienteId) {
   const result = await db.query(
     `SELECT 1 FROM servico s
@@ -22,7 +22,7 @@ async function isServicoDoCliente(servicoId, clienteId) {
   return result.rows.length > 0;
 }
 
-// Helper: verificar se o serviço está concluído
+// Verifica se um serviço já está concluído (usado para permitir ou bloquear avaliações)
 async function isServicoConcluido(servicoId) {
   const result = await db.query(
     "SELECT 1 FROM servico WHERE id = $1 AND estado = $2",
@@ -31,7 +31,7 @@ async function isServicoConcluido(servicoId) {
   return result.rows.length > 0;
 }
 
-// Helper: verificar se o serviço já tem avaliação
+// Verifica se um serviço já foi avaliado (evita duplicação de avaliações)
 async function hasAvaliacao(servicoId) {
   const result = await db.query(
     "SELECT 1 FROM avaliacao WHERE servico_id = $1",
@@ -40,13 +40,14 @@ async function hasAvaliacao(servicoId) {
   return result.rows.length > 0;
 }
 
-// Helper: obter todos os itens de avaliação (para validar envio)
+// Retorna todos os IDs dos itens de avaliação (usado para validar que o cliente avaliou todos os itens)
 async function getAllItensAvaliacao() {
   const result = await db.query("SELECT id FROM item_avaliacao ORDER BY id");
   return result.rows.map((row) => row.id);
 }
 
-// 3.2.12.1. GET /api/avaliacoes/itens - listar itens de avaliação
+// GET /api/avaliacoes/itens
+// Lista os itens de avaliação disponíveis (cliente escolhe estrelas para cada um)
 router.get("/itens", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "cliente" && req.user.perfil !== "administrador") {
     return res.status(403).json({ erro: "Apenas clientes ou administradores" });
@@ -62,7 +63,8 @@ router.get("/itens", authenticateToken, async (req, res) => {
   }
 });
 
-// 3.2.12.2. POST /api/avaliacoes - cliente avalia um serviço concluído
+// POST /api/avaliacoes
+// Cliente avalia um serviço concluído (com estrelas por item e comentário opcional)
 router.post("/", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "cliente") {
     return res.status(403).json({ erro: "Apenas clientes podem avaliar" });
@@ -75,7 +77,6 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Verificar se o serviço pertence ao cliente
     const dono = await isServicoDoCliente(servicoId, req.user.id);
     if (!dono) {
       return res
@@ -83,7 +84,6 @@ router.post("/", authenticateToken, async (req, res) => {
         .json({ erro: "Este serviço não pertence ao cliente" });
     }
 
-    // Verificar se o serviço está concluído
     const concluido = await isServicoConcluido(servicoId);
     if (!concluido) {
       return res
@@ -91,13 +91,11 @@ router.post("/", authenticateToken, async (req, res) => {
         .json({ erro: "Apenas serviços concluídos podem ser avaliados" });
     }
 
-    // Verificar se já existe avaliação
     const existe = await hasAvaliacao(servicoId);
     if (existe) {
       return res.status(409).json({ erro: "Este serviço já foi avaliado" });
     }
 
-    // Verificar se os itens enviados correspondem a todos os itens existentes
     const todosItens = await getAllItensAvaliacao();
     const itensEnviados = itens.map((i) => i.itemId);
     const faltam = todosItens.filter((id) => !itensEnviados.includes(id));
@@ -111,23 +109,19 @@ router.post("/", authenticateToken, async (req, res) => {
     try {
       await client.query("BEGIN");
 
-      // Inserir avaliação
       const avaliacaoRes = await client.query(
         `INSERT INTO avaliacao (servico_id, comentario) VALUES ($1, $2) RETURNING id`,
         [servicoId, comentario || null],
       );
       const avaliacaoId = avaliacaoRes.rows[0].id;
 
-      // Inserir itens da avaliação
       for (const item of itens) {
         const { itemId, estrelas } = item;
         if (estrelas < 1 || estrelas > 5) {
           await client.query("ROLLBACK");
-          return res
-            .status(400)
-            .json({
-              erro: `Estrelas para item ${itemId} devem ser entre 1 e 5`,
-            });
+          return res.status(400).json({
+            erro: `Estrelas para item ${itemId} devem ser entre 1 e 5`,
+          });
         }
         await client.query(
           `INSERT INTO avaliacao_item (avaliacao_id, item_id, estrelas) VALUES ($1, $2, $3)`,
@@ -136,12 +130,10 @@ router.post("/", authenticateToken, async (req, res) => {
       }
 
       await client.query("COMMIT");
-      res
-        .status(201)
-        .json({
-          mensagem: "Avaliação registada com sucesso",
-          avaliacao_id: avaliacaoId,
-        });
+      res.status(201).json({
+        mensagem: "Avaliação registada com sucesso",
+        avaliacao_id: avaliacaoId,
+      });
     } catch (err) {
       await client.query("ROLLBACK");
       console.error(err);
@@ -155,7 +147,8 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 });
 
-// 3.2.12.3. GET /api/avaliacoes/servico/:servicoId - consultar avaliação de um serviço
+// GET /api/avaliacoes/servico/:servicoId
+// Obtém a avaliação de um serviço (admin vê todas, cliente vê apenas dos seus serviços)
 router.get("/servico/:servicoId", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador" && req.user.perfil !== "cliente") {
     return res.status(403).json({ erro: "Apenas administradores ou clientes" });
@@ -166,7 +159,6 @@ router.get("/servico/:servicoId", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Cliente só vê se for dono
     if (req.user.perfil === "cliente") {
       const dono = await isServicoDoCliente(servicoId, req.user.id);
       if (!dono) {

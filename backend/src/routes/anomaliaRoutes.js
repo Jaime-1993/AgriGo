@@ -5,7 +5,7 @@ const authenticateToken = require("../middlewares/authMiddleware");
 
 const { uploadToCloudinary } = require("../services/cloudinaryService");
 
-// Helper: verificar se um serviço pertence a um cliente (para clientes)
+// Verifica se um serviço pertence a um determinado cliente
 async function isServicoDoCliente(servicoId, clienteId) {
   const res = await db.query(
     `SELECT 1 FROM servico s
@@ -16,7 +16,8 @@ async function isServicoDoCliente(servicoId, clienteId) {
   return res.rows.length > 0;
 }
 
-// POST /api/anomalias - registar anomalia (funcionário) v2.0
+// POST /api/anomalias
+// Funcionário regista anomalia numa tarefa em execução (com justificação e foto opcional)
 router.post("/", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res
@@ -32,7 +33,6 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Verificar se a tarefa existe, pertence ao funcionário e está em execução (já iniciada, não terminada)
     const tarefa = await db.query(
       `SELECT id, data_hora_inicio_real, data_hora_fim_real
        FROM tarefa_servico
@@ -52,7 +52,6 @@ router.post("/", authenticateToken, async (req, res) => {
       return res.status(400).json({ erro: "A tarefa já foi terminada" });
     }
 
-    // Upload da foto para Cloudinary (se existir)
     let fotoUrl = null;
     if (foto_base64) {
       try {
@@ -76,13 +75,13 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/anomalias/servico/:servicoId - listar anomalias (admin ou cliente dono) v2.0
+// GET /api/anomalias/servico/:servicoId
+// Lista anomalias de um serviço (admin vê todas, cliente vê apenas as dos seus serviços)
 router.get("/servico/:servicoId", authenticateToken, async (req, res) => {
   const servicoId = parseInt(req.params.servicoId);
   if (isNaN(servicoId)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Admin vê todas as anomalias das tarefas do serviço
     if (req.user.perfil === "administrador") {
       const result = await db.query(
         `SELECT a.*, ts.descricao as tarefa_descricao
@@ -95,7 +94,6 @@ router.get("/servico/:servicoId", authenticateToken, async (req, res) => {
       return res.json(result.rows);
     }
 
-    // Cliente: só vê se for dono do pedido
     if (req.user.perfil === "cliente") {
       const dono = await isServicoDoCliente(servicoId, req.user.id);
       if (!dono) {
@@ -121,7 +119,8 @@ router.get("/servico/:servicoId", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/anomalias/recentes - listar últimas anomalias (admin)
+// GET /api/anomalias/recentes
+// Retorna as últimas anomalias registadas (usado no dashboard do administrador)
 router.get("/recentes", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador") {
     return res.status(403).json({ erro: "Apenas administradores" });

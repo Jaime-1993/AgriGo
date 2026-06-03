@@ -3,7 +3,7 @@ const router = express.Router();
 const db = require("../config/db");
 const authenticateToken = require("../middlewares/authMiddleware");
 
-// Helper: obter o próximo número de versão para um orçamento
+// Retorna o próximo número de versão para um orçamento (incrementa o máximo existente)
 async function getProximaVersao(orcamentoId) {
   const res = await db.query(
     "SELECT COALESCE(MAX(versao), 0) + 1 as proxima FROM versao_orcamento WHERE orcamento_id = $1",
@@ -12,7 +12,7 @@ async function getProximaVersao(orcamentoId) {
   return res.rows[0].proxima;
 }
 
-// Helper: registar estado de uma versão
+// Regista uma mudança de estado (rascunho, enviado, aprovado, rejeitado, arquivado) de uma versão de orçamento
 async function registarEstado(versaoId, estado, observacao = null) {
   await db.query(
     "INSERT INTO orcamento_estado (versao_id, estado, observacao) VALUES ($1, $2, $3)",
@@ -20,7 +20,7 @@ async function registarEstado(versaoId, estado, observacao = null) {
   );
 }
 
-// Helper: verificar se o utilizador é dono do pedido (para clientes)
+// Verifica se o utilizador (cliente) é dono do pedido (admin tem sempre acesso)
 async function isDonoPedido(utilizadorId, pedidoId, perfil) {
   if (perfil === "administrador") return true;
   if (perfil === "cliente") {
@@ -33,7 +33,8 @@ async function isDonoPedido(utilizadorId, pedidoId, perfil) {
   return false;
 }
 
-// 3.2.6.1. POST /api/orcamentos (admin: cria nova versão de orçamento)
+// POST /api/orcamentos
+// Administrador cria nova versão de orçamento (define itens, duração, estado = enviado)
 router.post("/", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador") {
     return res
@@ -54,7 +55,6 @@ router.post("/", authenticateToken, async (req, res) => {
     });
   }
 
-  // VERIFICAR DUPLICADOS NO ARRAY DE ITENS
   const servicosIds = itens.map((item) => item.servico_parametrizado_id);
   const hasDuplicates = new Set(servicosIds).size !== servicosIds.length;
   if (hasDuplicates) {
@@ -64,7 +64,6 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Verificar se o pedido existe e está em estado pendente (ou orçamentado)
     const pedidoRes = await db.query(
       "SELECT id, estado FROM pedido WHERE id = $1",
       [pedidoId],
@@ -82,14 +81,12 @@ router.post("/", authenticateToken, async (req, res) => {
       });
     }
 
-    // Verificar se já existe um orçamento para este pedido
     let orcamentoId;
     const orcamentoExistente = await db.query(
       "SELECT id FROM orcamento WHERE pedido_id = $1",
       [pedidoId],
     );
     if (orcamentoExistente.rows.length === 0) {
-      // Criar novo orcamento
       const newOrc = await db.query(
         "INSERT INTO orcamento (pedido_id, duracao_estimada_horas) VALUES ($1, $2) RETURNING id",
         [pedidoId, duracaoEstimadaHoras],
@@ -99,10 +96,8 @@ router.post("/", authenticateToken, async (req, res) => {
       orcamentoId = orcamentoExistente.rows[0].id;
     }
 
-    // Calcular próximo número de versão
     const proximaVersao = await getProximaVersao(orcamentoId);
 
-    // Inserir nova versão
     const versaoRes = await db.query(
       `INSERT INTO versao_orcamento (orcamento_id, versao, criado_por, orcamento_pai_id)
        VALUES ($1, $2, $3, $4) RETURNING id`,
@@ -110,7 +105,6 @@ router.post("/", authenticateToken, async (req, res) => {
     );
     const versaoId = versaoRes.rows[0].id;
 
-    // Inserir itens
     for (const item of itens) {
       const { servico_parametrizado_id, quantidade, preco_unitario } = item;
       if (
@@ -129,15 +123,12 @@ router.post("/", authenticateToken, async (req, res) => {
       );
     }
 
-    // Estado inicial: enviado
     await registarEstado(versaoId, "enviado");
-    // Atualizar estado do pedido para 'orçamentado'
     await db.query("UPDATE pedido SET estado = $1 WHERE id = $2", [
       "orçamentado",
       pedidoId,
     ]);
 
-    // Retornar a versão criada com os itens
     const itensInseridos = await db.query(
       `SELECT os.servico_parametrizado_id, os.quantidade, os.preco_unitario, sp.nome
        FROM orcamento_servico os
@@ -160,7 +151,8 @@ router.post("/", authenticateToken, async (req, res) => {
   }
 });
 
-// PUT /api/orcamentos/versoes/:versaoId/enviar (admin: envia orçamento)
+// PUT /api/orcamentos/versoes/:versaoId/enviar
+// Administrador muda estado de uma versão de rascunho para enviado (notifica cliente)
 router.put("/versoes/:versaoId/enviar", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "administrador") {
     return res
@@ -173,7 +165,6 @@ router.put("/versoes/:versaoId/enviar", authenticateToken, async (req, res) => {
     return res.status(400).json({ erro: "versaoId inválido" });
 
   try {
-    // Verificar se a versão existe e está em rascunho
     const versaoRes = await db.query(
       `SELECT vo.id, vo.orcamento_id, o.pedido_id
        FROM versao_orcamento vo
@@ -186,7 +177,6 @@ router.put("/versoes/:versaoId/enviar", authenticateToken, async (req, res) => {
     }
     const { orcamento_id, pedido_id } = versaoRes.rows[0];
 
-    // Verificar estado actual – apenas se último estado for 'rascunho'
     const estadoRes = await db.query(
       `SELECT estado FROM orcamento_estado WHERE versao_id = $1 ORDER BY data_hora DESC LIMIT 1`,
       [versaoId],
@@ -198,10 +188,8 @@ router.put("/versoes/:versaoId/enviar", authenticateToken, async (req, res) => {
       return res.status(400).json({ erro: "Versão não está em rascunho" });
     }
 
-    // Mudar estado da versão para 'enviado'
     await registarEstado(versaoId, "enviado");
 
-    // Atualizar estado do pedido para 'orçamentado'
     await db.query("UPDATE pedido SET estado = $1 WHERE id = $2", [
       "orçamentado",
       pedido_id,
@@ -218,7 +206,8 @@ router.put("/versoes/:versaoId/enviar", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/orcamentos/pedido/:pedidoId (consultar orçamento activo)
+// GET /api/orcamentos/pedido/:pedidoId
+// Obtém o orçamento ativo (última versão enviada ou aprovada) para um pedido
 router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
   const pedidoId = parseInt(req.params.pedidoId);
   if (isNaN(pedidoId))
@@ -245,7 +234,6 @@ router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
     }
     const orcamentoId = orcRes.rows[0].id;
 
-    // Obter duracao_estimada_horas
     const orcamentoData = await db.query(
       "SELECT duracao_estimada_horas FROM orcamento WHERE id = $1",
       [orcamentoId],
@@ -313,7 +301,8 @@ router.get("/pedido/:pedidoId", authenticateToken, async (req, res) => {
   }
 });
 
-// PUT /api/orcamentos/versoes/:versaoId/aprovar (cliente)
+// PUT /api/orcamentos/versoes/:versaoId/aprovar
+// Cliente aprova um orçamento (muda estado para aprovado)
 router.put(
   "/versoes/:versaoId/aprovar",
   authenticateToken,
@@ -329,7 +318,6 @@ router.put(
       return res.status(400).json({ erro: "versaoId inválido" });
 
     try {
-      // Obter pedido associado e verificar se o cliente é o dono
       const versaoInfo = await db.query(
         `SELECT vo.id, o.pedido_id
        FROM versao_orcamento vo
@@ -347,7 +335,6 @@ router.put(
         return res.status(403).json({ erro: "Não é dono deste pedido" });
       }
 
-      // Verificar se o estado actual é 'enviado'
       const estadoRes = await db.query(
         `SELECT estado FROM orcamento_estado WHERE versao_id = $1 ORDER BY data_hora DESC LIMIT 1`,
         [versaoId],
@@ -361,7 +348,6 @@ router.put(
           .json({ erro: 'Orçamento não está em estado "enviado"' });
       }
 
-      // Mudar estado para 'aprovado'
       await registarEstado(versaoId, "aprovado");
 
       res.json({
@@ -376,7 +362,8 @@ router.put(
   },
 );
 
-// PUT /api/orcamentos/versoes/:versaoId/rejeitar (cliente)
+// PUT /api/orcamentos/versoes/:versaoId/rejeitar
+// Cliente rejeita um orçamento (muda estado para rejeitado, permite nova versão)
 router.put(
   "/versoes/:versaoId/rejeitar",
   authenticateToken,
@@ -426,8 +413,6 @@ router.put(
 
       await registarEstado(versaoId, "rejeitado", observacao || null);
 
-      // O pedido mantém-se 'orçamentado' para permitir nova versão
-
       res.json({
         mensagem: "Orçamento rejeitado",
         versao_id: versaoId,
@@ -440,14 +425,14 @@ router.put(
   },
 );
 
-// GET /api/orcamentos/pedido/:pedidoId/versoes - obter todas as versões do orçamento
+// GET /api/orcamentos/pedido/:pedidoId/versoes
+// Lista todas as versões de orçamento de um pedido (histórico completo com itens e estados)
 router.get("/pedido/:pedidoId/versoes", authenticateToken, async (req, res) => {
   const pedidoId = parseInt(req.params.pedidoId);
   if (isNaN(pedidoId)) {
     return res.status(400).json({ erro: "pedidoId inválido" });
   }
 
-  // Verificar permissão: administrador ou dono do pedido
   const temPermissao = await isDonoPedido(
     req.user.id,
     pedidoId,
@@ -460,7 +445,6 @@ router.get("/pedido/:pedidoId/versoes", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Buscar o orçamento associado ao pedido
     const orcRes = await db.query(
       "SELECT id FROM orcamento WHERE pedido_id = $1",
       [pedidoId],
@@ -470,7 +454,6 @@ router.get("/pedido/:pedidoId/versoes", authenticateToken, async (req, res) => {
     }
     const orcamentoId = orcRes.rows[0].id;
 
-    // Buscar todas as versões do orçamento
     const versoesRes = await db.query(
       `SELECT 
         vo.id as versao_id,
@@ -488,10 +471,8 @@ router.get("/pedido/:pedidoId/versoes", authenticateToken, async (req, res) => {
       return res.status(404).json({ erro: "Nenhuma versão encontrada" });
     }
 
-    // Para cada versão, buscar os itens e o estado atual
     const versoes = [];
     for (const versao of versoesRes.rows) {
-      // Buscar o estado atual da versão (último estado por ordem cronológica)
       const estadoRes = await db.query(
         `SELECT estado, data_hora, observacao 
          FROM orcamento_estado 
@@ -503,7 +484,6 @@ router.get("/pedido/:pedidoId/versoes", authenticateToken, async (req, res) => {
       const estadoAtual = estadoRes.rows[0]?.estado || "desconhecido";
       const dataHora = estadoRes.rows[0]?.data_hora || versao.data_criacao;
 
-      // Buscar os itens da versão
       const itensRes = await db.query(
         `SELECT 
           os.servico_parametrizado_id,
@@ -516,7 +496,6 @@ router.get("/pedido/:pedidoId/versoes", authenticateToken, async (req, res) => {
         [versao.versao_id],
       );
 
-      // Calcular o total da versão
       let total = 0;
       const itens = itensRes.rows.map((item) => {
         const subtotal =

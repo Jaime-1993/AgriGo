@@ -5,7 +5,7 @@ const authenticateToken = require("../middlewares/authMiddleware");
 
 const { uploadToCloudinary } = require("../services/cloudinaryService");
 
-// Helper: verificar se o funcionário está alocado a alguma tarefa do serviço na data atual
+// Verifica se o funcionário tem tarefas alocadas a um serviço na data atual
 async function isFuncionarioAlocado(funcionarioId, servicoId) {
   const hoje = new Date().toISOString().slice(0, 10);
   const res = await db.query(
@@ -18,7 +18,7 @@ async function isFuncionarioAlocado(funcionarioId, servicoId) {
   return res.rows.length > 0;
 }
 
-// Helper: verificar se a tarefa pertence ao funcionário autenticado (substitui o antigo isRegistoDiarioDoFuncionario)
+// Verifica se uma tarefa pertence ao funcionário autenticado
 async function isTarefaDoFuncionario(tarefaId, funcionarioId) {
   const res = await db.query(
     "SELECT id FROM tarefa_servico WHERE id = $1 AND funcionario_id = $2",
@@ -27,7 +27,8 @@ async function isTarefaDoFuncionario(tarefaId, funcionarioId) {
   return res.rows.length > 0;
 }
 
-// POST /api/tarefas/:id/iniciar - iniciar uma tarefa (v2.0) - foto opcional
+// POST /api/tarefas/:id/iniciar
+// Funcionário inicia uma tarefa (regista timestamp real e foto opcional)
 router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res.status(403).json({ erro: "Apenas funcionários" });
@@ -41,7 +42,7 @@ router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
   const { foto_antes_base64 } = req.body; // pode ser null/undefined
 
   try {
-    // 1. Verificar se a tarefa existe e pertence ao funcionário autenticado
+    // Verificar se a tarefa existe e pertence ao funcionário autenticado
     const tarefaRes = await db.query(
       `SELECT id, servico_id, data_hora_inicio_real
        FROM tarefa_servico
@@ -56,12 +57,12 @@ router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
 
     const tarefa = tarefaRes.rows[0];
 
-    // 2. Verificar se a tarefa já foi iniciada
+    // Verificar se a tarefa já foi iniciada
     if (tarefa.data_hora_inicio_real !== null) {
       return res.status(400).json({ erro: "Tarefa já foi iniciada" });
     }
 
-    // 3. Fazer upload da foto apenas se for fornecida
+    // Fazer upload da foto apenas se for fornecida
     let fotoUrl = null;
     if (foto_antes_base64) {
       try {
@@ -69,12 +70,12 @@ router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
         fotoUrl = await uploadToCloudinary(foto_antes_base64);
       } catch (err) {
         console.error("Erro no upload da foto:", err);
-        // Se o utilizador forneceu uma foto mas o upload falha, retornamos erro
+
         return res.status(500).json({ erro: "Falha no upload da foto" });
       }
     }
 
-    // 4. Atualizar a tarefa com a data/hora de início real e a foto (se existir)
+    // Atualizar a tarefa com a data/hora de início real e a foto (se existir)
     const now = new Date();
     const result = await db.query(
       `UPDATE tarefa_servico
@@ -84,7 +85,7 @@ router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
       [now, fotoUrl, tarefaId],
     );
 
-    // 5. Atualizar o estado do serviço para "em execução" se ainda não estiver
+    // Atualizar o estado do serviço para "em execução" se ainda não estiver
     await db.query(
       `UPDATE servico
        SET estado = 'em execução'
@@ -102,7 +103,8 @@ router.post("/tarefas/:id/iniciar", authenticateToken, async (req, res) => {
   }
 });
 
-// POST /api/tarefas/:tarefaId/pausas - iniciar uma pausa numa tarefa (v2.0)
+// POST /api/tarefas/:tarefaId/pausas
+// Funcionário inicia uma pausa (almoço, lanche, descanso) durante a execução de uma tarefa
 router.post(
   "/tarefas/:tarefaId/pausas",
   authenticateToken,
@@ -122,7 +124,7 @@ router.post(
     }
 
     try {
-      // 1. Verificar se a tarefa existe e pertence ao funcionário
+      // Verificar se a tarefa existe e pertence ao funcionário
       const tarefa = await db.query(
         `SELECT id, funcionario_id, data_hora_inicio_real, data_hora_fim_real
          FROM tarefa_servico
@@ -137,7 +139,7 @@ router.post(
 
       const t = tarefa.rows[0];
 
-      // 2. Verificar se a tarefa já foi iniciada e ainda não foi terminada
+      // Verificar se a tarefa já foi iniciada e ainda não foi terminada
       if (!t.data_hora_inicio_real) {
         return res
           .status(400)
@@ -147,7 +149,7 @@ router.post(
         return res.status(400).json({ erro: "A tarefa já foi terminada" });
       }
 
-      // 3. Verificar se já existe uma pausa activa para esta tarefa (data_hora_fim == data_hora_inicio)
+      // Verificar se já existe uma pausa activa para esta tarefa (data_hora_fim == data_hora_inicio)
       const pausaActiva = await db.query(
         `SELECT id FROM pausa
          WHERE tarefa_servico_id = $1 AND data_hora_fim = data_hora_inicio`,
@@ -159,7 +161,7 @@ router.post(
           .json({ erro: "Já existe uma pausa activa para esta tarefa" });
       }
 
-      // 4. Criar o registo de pausa com data_hora_inicio = agora e data_hora_fim = agora (pausa activa)
+      // Criar o registo de pausa com data_hora_inicio = agora e data_hora_fim = agora (pausa activa)
       const now = new Date();
       const result = await db.query(
         `INSERT INTO pausa (tarefa_servico_id, data_hora_inicio, data_hora_fim, tipo)
@@ -176,211 +178,8 @@ router.post(
   },
 );
 
-// // 3.2.8.3. POST /api/registo-diario/:id/tarefas - iniciar tarefa
-// router.post(
-//   "/registo-diario/:id/tarefas",
-//   authenticateToken,
-//   async (req, res) => {
-//     if (req.user.perfil !== "funcionario") {
-//       return res.status(403).json({ erro: "Apenas funcionários" });
-//     }
-//     const registoId = parseInt(req.params.id);
-//     if (isNaN(registoId)) return res.status(400).json({ erro: "ID inválido" });
-
-//     const { tarefa_servico_id, foto_antes_base64 } = req.body;
-//     if (!tarefa_servico_id) {
-//       return res.status(400).json({ erro: "tarefa_servico_id é obrigatório" });
-//     }
-
-//     try {
-//       const pertence = await isRegistoDiarioDoFuncionario(
-//         registoId,
-//         req.user.id,
-//       );
-//       if (!pertence) {
-//         return res
-//           .status(403)
-//           .json({ erro: "Registo diário não pertence ao funcionário" });
-//       }
-
-//       // Verificar alocação da tarefa
-//       const checkTarefa = await db.query(
-//         `SELECT ts.id FROM tarefa_servico ts
-//          JOIN servico s ON ts.servico_id = s.id
-//          JOIN servico_funcionario sf ON s.id = sf.servico_id
-//          WHERE ts.id = $1 AND sf.funcionario_id = $2
-//            AND sf.data_inicio <= CURRENT_DATE
-//            AND (sf.data_fim IS NULL OR sf.data_fim >= CURRENT_DATE)`,
-//         [tarefa_servico_id, req.user.id],
-//       );
-//       if (checkTarefa.rows.length === 0) {
-//         return res.status(403).json({
-//           erro: "Tarefa não pertence a serviço alocado ao funcionário",
-//         });
-//       }
-
-//       // Hora actual do servidor
-//       const now = new Date();
-//       const horaInicio = now.toTimeString().slice(0, 8);
-//       const fotoAntesUrl = foto_antes_base64
-//         ? `https://fakeimg.pl/400x300?text=antes_${Date.now()}`
-//         : null;
-
-//       const result = await db.query(
-//         `INSERT INTO registo_tarefa (registo_diario_id, tarefa_servico_id, hora_inicio, hora_fim, foto_antes_url, foto_depois_url)
-//          VALUES ($1, $2, $3, $3, $4, NULL)
-//          RETURNING *`,
-//         [registoId, tarefa_servico_id, horaInicio, fotoAntesUrl],
-//       );
-//       res.status(201).json(result.rows[0]);
-//     } catch (err) {
-//       console.error(err);
-//       res.status(500).json({ erro: "Erro ao iniciar tarefa" });
-//     }
-//   },
-// );
-
-// // 3.2.8.4. PUT /api/registo-tarefa/:id/terminar - terminar tarefa e actualizar horas_efectivas
-// router.put(
-//   "/registo-tarefa/:id/terminar",
-//   authenticateToken,
-//   async (req, res) => {
-//     if (req.user.perfil !== "funcionario") {
-//       return res.status(403).json({ erro: "Apenas funcionários" });
-//     }
-//     const registoTarefaId = parseInt(req.params.id);
-//     if (isNaN(registoTarefaId))
-//       return res.status(400).json({ erro: "ID inválido" });
-
-//     const { hora_fim, foto_depois_base64 } = req.body;
-
-//     const client = await db.connect();
-
-//     try {
-//       // Verificar se a tarefa pertence ao funcionário e obter os dados
-//       const check = await client.query(
-//         `SELECT rt.id, rt.tarefa_servico_id, rt.hora_inicio, ts.servico_id
-//          FROM registo_tarefa rt
-//          JOIN tarefa_servico ts ON rt.tarefa_servico_id = ts.id
-//          JOIN registo_diario rd ON rt.registo_diario_id = rd.id
-//          WHERE rt.id = $1 AND rd.funcionario_id = $2`,
-//         [registoTarefaId, req.user.id],
-//       );
-
-//       if (check.rows.length === 0) {
-//         await client.query("ROLLBACK");
-//         return res
-//           .status(403)
-//           .json({ erro: "Tarefa não pertence ao funcionário" });
-//       }
-
-//       const tarefaServicoId = check.rows[0].tarefa_servico_id;
-//       const horaInicio = check.rows[0].hora_inicio;
-//       const servicoId = check.rows[0].servico_id;
-
-//       // Usar hora_fim do body ou a atual
-//       const agora = new Date();
-//       const horaFim = hora_fim || agora.toTimeString().slice(0, 8);
-
-//       // Upload da foto depois para Cloudinary (se existir)
-//       let fotoDepoisUrl = null;
-//       if (foto_depois_base64) {
-//         try {
-//           const {
-//             uploadToCloudinary,
-//           } = require("../services/cloudinaryService");
-//           fotoDepoisUrl = await uploadToCloudinary(foto_depois_base64);
-//           // console.log("URL da foto depois:", fotoDepoisUrl);
-//         } catch (err) {
-//           console.error("Erro no upload da foto depois:", err);
-//         }
-//       }
-
-//       // Calcular duração da tarefa em horas
-//       const duracao =
-//         (new Date(`1970-01-01T${horaFim}Z`) -
-//           new Date(`1970-01-01T${horaInicio}Z`)) /
-//         (1000 * 3600);
-
-//       if (duracao < 0) {
-//         await client.query("ROLLBACK");
-//         return res
-//           .status(400)
-//           .json({ erro: "Hora de fim anterior à hora de início" });
-//       }
-
-//       await client.query("BEGIN");
-
-//       // Actualizar registo_tarefa
-//       const result = await client.query(
-//         `UPDATE registo_tarefa
-//          SET hora_fim = $1, foto_depois_url = $2
-//          WHERE id = $3
-//          RETURNING *`,
-//         [horaFim, fotoDepoisUrl, registoTarefaId],
-//       );
-
-//       // Actualizar horas_efectivas na tarefa_servico (acumulando)
-//       await client.query(
-//         `UPDATE tarefa_servico
-//          SET horas_efectivas = COALESCE(horas_efectivas, 0) + $1
-//          WHERE id = $2`,
-//         [duracao, tarefaServicoId],
-//       );
-
-//       // Verificar se todas as tarefas do serviço estão concluídas
-//       const tarefasRes = await client.query(
-//         `SELECT COUNT(*) as total,
-//                 COUNT(horas_efectivas) as concluidas
-//          FROM tarefa_servico
-//          WHERE servico_id = $1`,
-//         [servicoId],
-//       );
-
-//       const totalTarefas = parseInt(tarefasRes.rows[0].total);
-//       const tarefasConcluidas = parseInt(tarefasRes.rows[0].concluidas);
-//       const todasConcluidas = totalTarefas === tarefasConcluidas;
-
-//       if (todasConcluidas) {
-//         // Atualizar serviço para concluído
-//         await client.query(
-//           `UPDATE servico
-//            SET estado = 'concluído', data_fim_real = CURRENT_DATE
-//            WHERE id = $1`,
-//           [servicoId],
-//         );
-
-//         // Atualizar pedido para concluído
-//         await client.query(
-//           `UPDATE pedido
-//            SET estado = 'concluído'
-//            WHERE id = (SELECT pedido_id FROM servico WHERE id = $1)`,
-//           [servicoId],
-//         );
-
-//         // console.log(`Serviço ${servicoId} concluído com sucesso`);
-//       }
-
-//       await client.query("COMMIT");
-
-//       res.json({
-//         ...result.rows[0],
-//         todas_tarefas_concluidas: todasConcluidas,
-//         duracao_horas: duracao,
-//       });
-//     } catch (err) {
-//       await client.query("ROLLBACK");
-//       console.error(err);
-//       res
-//         .status(500)
-//         .json({ erro: "Erro ao terminar tarefa e actualizar horas" });
-//     } finally {
-//       client.release();
-//     }
-//   },
-// );
-
-// GET /api/funcionario/horas-trabalhadas?data=YYYY-MM-DD
+// GET /api/funcionario/horas-trabalhadas
+// Retorna total de horas trabalhadas pelo funcionário numa data específica
 router.get(
   "/funcionario/horas-trabalhadas",
   authenticateToken,
@@ -388,7 +187,7 @@ router.get(
     if (req.user.perfil !== "funcionario") {
       return res.status(403).json({ erro: "Apenas funcionários" });
     }
-    const { data } = req.query; // data no formato YYYY-MM-DD
+    const { data } = req.query;
     if (!data) {
       return res.status(400).json({ erro: "Parâmetro data é obrigatório" });
     }
@@ -410,7 +209,8 @@ router.get(
   },
 );
 
-// POST /api/tarefas/:tarefaId/consumo - registar consumo de consumível numa tarefa (v2.0)
+// POST /api/tarefas/:tarefaId/consumo
+// Funcionário regista consumo de um consumível na tarefa (atualiza stock e movimentos)
 router.post(
   "/tarefas/:tarefaId/consumo",
   authenticateToken,
@@ -431,7 +231,6 @@ router.post(
 
     const client = await db.connect();
     try {
-      // Verificar se a tarefa pertence ao funcionário e está em execução (já iniciada, não terminada)
       const tarefaRes = await client.query(
         `SELECT id, servico_id, data_hora_inicio_real, data_hora_fim_real
          FROM tarefa_servico
@@ -451,7 +250,6 @@ router.post(
         return res.status(400).json({ erro: "Tarefa já foi terminada" });
       }
 
-      // Obter dados do consumível
       const consumivelRes = await client.query(
         `SELECT custo_unitario, quantidade_stock, nome, unidade
          FROM consumivel WHERE id = $1`,
@@ -470,14 +268,12 @@ router.post(
 
       await client.query("BEGIN");
 
-      // Inserir consumo em tarefa_consumivel (apenas quantidade usada)
       await client.query(
         `INSERT INTO tarefa_consumivel (tarefa_servico_id, consumivel_id, quantidade_usada, custo_unitario, data_hora)
          VALUES ($1, $2, $3, $4, NOW())`,
         [tarefaId, consumivelId, quantidadeUsada, custo_unitario],
       );
 
-      // Inserir movimento de stock (saída) associado à tarefa
       await client.query(
         `INSERT INTO movimento_stock (consumivel_id, tipo, quantidade, custo_unitario, tarefa_servico_id, observacao)
          VALUES ($1, 'saída', $2, $3, $4, $5)`,
@@ -490,7 +286,6 @@ router.post(
         ],
       );
 
-      // Atualizar stock do consumível
       await client.query(
         `UPDATE consumivel SET quantidade_stock = quantidade_stock - $1 WHERE id = $2`,
         [quantidadeUsada, consumivelId],
@@ -516,52 +311,8 @@ router.post(
   },
 );
 
-// // POST /api/registo-diario/tarefas - iniciar tarefa
-// router.post("/registo-diario/tarefas", authenticateToken, async (req, res) => {
-//   if (req.user.perfil !== "funcionario") {
-//     return res.status(403).json({ erro: "Apenas funcionários" });
-//   }
-
-//   const {
-//     registo_diario_id,
-//     tarefa_servico_id,
-//     hora_inicio,
-//     foto_antes_base64,
-//   } = req.body;
-
-//   if (!registo_diario_id || !tarefa_servico_id || !hora_inicio) {
-//     return res.status(400).json({ erro: "Dados incompletos" });
-//   }
-
-//   try {
-//     // Verificar se o registo diário pertence ao funcionário
-//     const check = await db.query(
-//       "SELECT id FROM registo_diario WHERE id = $1 AND funcionario_id = $2",
-//       [registo_diario_id, req.user.id],
-//     );
-//     if (check.rows.length === 0) {
-//       return res
-//         .status(403)
-//         .json({ erro: "Registo diário não pertence ao funcionário" });
-//     }
-
-//     // TODO: Fase 10 - upload da foto para Cloudinary
-//     const fotoUrl = null; // placeholder
-
-//     const result = await db.query(
-//       `INSERT INTO registo_tarefa (registo_diario_id, tarefa_servico_id, hora_inicio, foto_antes_url)
-//        VALUES ($1, $2, $3, $4) RETURNING *`,
-//       [registo_diario_id, tarefa_servico_id, hora_inicio, fotoUrl],
-//     );
-
-//     res.status(201).json(result.rows[0]);
-//   } catch (err) {
-//     console.error(err);
-//     res.status(500).json({ erro: "Erro ao iniciar tarefa" });
-//   }
-// });
-
-// GET /api/tarefas/hoje - obter tarefas do funcionário para o dia atual
+// GET /api/tarefas/hoje
+// Lista as tarefas do funcionário para o dia atual (usado na página "Serviço do Dia")
 router.get("/tarefas/hoje", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res.status(403).json({ erro: "Apenas funcionários" });
@@ -592,163 +343,8 @@ router.get("/tarefas/hoje", authenticateToken, async (req, res) => {
   }
 });
 
-// // POST /api/registo-tarefa/iniciar - iniciar tarefa
-// router.post("/registo-tarefa/iniciar", authenticateToken, async (req, res) => {
-//   if (req.user.perfil !== "funcionario") {
-//     return res.status(403).json({ erro: "Apenas funcionários" });
-//   }
-
-//   const {
-//     registo_diario_id,
-//     tarefa_servico_id,
-//     hora_inicio,
-//     foto_antes_base64,
-//   } = req.body;
-
-//   if (!registo_diario_id || !tarefa_servico_id || !hora_inicio) {
-//     return res.status(400).json({ erro: "Dados incompletos" });
-//   }
-
-//   try {
-//     // Verificar se o registo diário pertence ao funcionário
-//     const check = await db.query(
-//       "SELECT id FROM registo_diario WHERE id = $1 AND funcionario_id = $2",
-//       [registo_diario_id, req.user.id],
-//     );
-//     if (check.rows.length === 0) {
-//       return res
-//         .status(403)
-//         .json({ erro: "Registo diário não pertence ao funcionário" });
-//     }
-
-//     let fotoUrl = null;
-//     if (foto_antes_base64) {
-//       try {
-//         const { uploadToCloudinary } = require("../services/cloudinaryService");
-//         fotoUrl = await uploadToCloudinary(foto_antes_base64);
-//         // console.log("URL da foto antes:", fotoUrl);
-//       } catch (err) {
-//         console.error("Erro no upload da foto:", err);
-//       }
-//     }
-
-//     // Inserir registo_tarefa
-//     const result = await db.query(
-//       `INSERT INTO registo_tarefa (registo_diario_id, tarefa_servico_id, hora_inicio, hora_fim, foto_antes_url)
-//        VALUES ($1, $2, $3, $3, $4) RETURNING id`,
-//       [registo_diario_id, tarefa_servico_id, hora_inicio, fotoUrl],
-//     );
-
-//     // Atualizar serviço
-//     await db.query(
-//       `UPDATE servico
-//        SET estado = 'em execução',
-//            data_inicio_real = COALESCE(data_inicio_real, CURRENT_DATE)
-//        WHERE id = (SELECT servico_id FROM tarefa_servico WHERE id = $1)
-//        AND estado != 'em execução'`,
-//       [tarefa_servico_id],
-//     );
-
-//     // Atualizar pedido
-//     await db.query(
-//       `UPDATE pedido
-//        SET estado = 'em execução'
-//        WHERE id = (SELECT pedido_id FROM servico WHERE id = (SELECT servico_id FROM tarefa_servico WHERE id = $1))
-//        AND estado != 'em execução'`,
-//       [tarefa_servico_id],
-//     );
-
-//     res.status(201).json({
-//       message: "Tarefa iniciada com sucesso",
-//       registo_tarefa_id: result.rows[0].id,
-//       foto_url: fotoUrl,
-//     });
-//   } catch (err) {
-//     console.error(err);
-//     res.status(500).json({ erro: "Erro ao iniciar tarefa" });
-//   }
-// });
-
-// // PUT /api/registo-tarefa/:id/terminar - terminar tarefa
-// router.put(
-//   "/registo-tarefa/:id/terminar",
-//   authenticateToken,
-//   async (req, res) => {
-//     if (req.user.perfil !== "funcionario") {
-//       return res.status(403).json({ erro: "Apenas funcionários" });
-//     }
-
-//     const registoTarefaId = parseInt(req.params.id);
-//     const { hora_fim, foto_depois_base64 } = req.body;
-
-//     if (!hora_fim) {
-//       return res.status(400).json({ erro: "hora_fim é obrigatória" });
-//     }
-
-//     try {
-//       // Verificar se o registo pertence ao funcionário
-//       const check = await db.query(
-//         `SELECT rt.id, rt.tarefa_servico_id, rt.hora_inicio
-//        FROM registo_tarefa rt
-//        JOIN registo_diario rd ON rt.registo_diario_id = rd.id
-//        WHERE rt.id = $1 AND rd.funcionario_id = $2`,
-//         [registoTarefaId, req.user.id],
-//       );
-
-//       if (check.rows.length === 0) {
-//         return res
-//           .status(403)
-//           .json({ erro: "Tarefa não pertence ao funcionário" });
-//       }
-
-//       const tarefaServicoId = check.rows[0].tarefa_servico_id;
-//       const horaInicio = check.rows[0].hora_inicio;
-
-//       // Calcular duração
-//       const duracao =
-//         (new Date(`1970-01-01T${hora_fim}Z`) -
-//           new Date(`1970-01-01T${horaInicio}Z`)) /
-//         (1000 * 3600);
-
-//       if (duracao <= 0) {
-//         return res
-//           .status(400)
-//           .json({ erro: "Hora fim deve ser superior à hora início" });
-//       }
-
-//       // TODO: Fase 10 - upload da foto para Cloudinary
-//       const fotoUrl = null;
-
-//       await db.query("BEGIN");
-
-//       // Atualizar registo_tarefa
-//       await db.query(
-//         `UPDATE registo_tarefa
-//        SET hora_fim = $1, foto_depois_url = $2
-//        WHERE id = $3`,
-//         [hora_fim, fotoUrl, registoTarefaId],
-//       );
-
-//       // Atualizar horas_efectivas na tarefa_servico
-//       await db.query(
-//         `UPDATE tarefa_servico
-//        SET horas_efectivas = COALESCE(horas_efectivas, 0) + $1
-//        WHERE id = $2`,
-//         [duracao, tarefaServicoId],
-//       );
-
-//       await db.query("COMMIT");
-
-//       res.json({ mensagem: "Tarefa concluída com sucesso" });
-//     } catch (err) {
-//       await db.query("ROLLBACK");
-//       console.error(err);
-//       res.status(500).json({ erro: "Erro ao terminar tarefa" });
-//     }
-//   },
-// );
-
-// GET /api/consumiveis - listar consumíveis para funcionários
+// GET /api/consumiveis
+// Lista consumíveis (funcionário regista consumo; administrador também pode aceder)
 router.get("/consumiveis", authenticateToken, async (req, res) => {
   if (
     req.user.perfil !== "funcionario" &&
@@ -768,7 +364,8 @@ router.get("/consumiveis", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/estado-tarefas - obter estado das tarefas do serviço atual (v2.0)
+// GET /api/estado-tarefas
+// Retorna a tarefa ativa e as concluídas para um serviço (funcionário, usado no controlo de UI)
 router.get("/estado-tarefas", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res.status(403).json({ erro: "Apenas funcionários" });
@@ -780,7 +377,6 @@ router.get("/estado-tarefas", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Verificar se o funcionário possui pelo menos uma tarefa neste serviço
     const temTarefa = await db.query(
       `SELECT 1 FROM tarefa_servico
        WHERE servico_id = $1 AND funcionario_id = $2
@@ -791,7 +387,6 @@ router.get("/estado-tarefas", authenticateToken, async (req, res) => {
       return res.status(403).json({ erro: "Não tem acesso a este serviço" });
     }
 
-    // Buscar tarefa ativa (iniciada mas não terminada)
     const tarefaAtivaRes = await db.query(
       `SELECT id AS tarefa_servico_id
        FROM tarefa_servico
@@ -804,7 +399,6 @@ router.get("/estado-tarefas", authenticateToken, async (req, res) => {
     );
     const tarefaAtivaId = tarefaAtivaRes.rows[0]?.tarefa_servico_id || null;
 
-    // Buscar IDs das tarefas concluídas (data_hora_fim_real preenchida)
     const tarefasConcluidasRes = await db.query(
       `SELECT id AS tarefa_servico_id
        FROM tarefa_servico
@@ -827,7 +421,8 @@ router.get("/estado-tarefas", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/pausa-ativa - verifica se existe pausa ativa para o funcionário (v2.0)
+// GET /api/pausa-ativa
+// Verifica se o funcionário tem uma pausa ativa (usado para mostrar botão "Retomar")
 router.get("/pausa-ativa", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res.status(403).json({ erro: "Apenas funcionários" });
@@ -862,7 +457,8 @@ router.get("/pausa-ativa", authenticateToken, async (req, res) => {
   }
 });
 
-// PUT /api/pausa/:id/retomar - terminar pausa (v2.0)
+// PUT /api/pausa/:id/retomar
+// Termina a pausa ativa e calcula a duração (usado pelo funcionário)
 router.put("/pausa/:id/retomar", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res.status(403).json({ erro: "Apenas funcionários" });
@@ -874,7 +470,6 @@ router.put("/pausa/:id/retomar", authenticateToken, async (req, res) => {
   }
 
   try {
-    // Verificar se a pausa pertence a uma tarefa do funcionário autenticado
     const check = await db.query(
       `SELECT p.id, p.data_hora_inicio, p.data_hora_fim
        FROM pausa p
@@ -889,7 +484,6 @@ router.put("/pausa/:id/retomar", authenticateToken, async (req, res) => {
 
     const pausa = check.rows[0];
 
-    // Se a data_hora_fim for diferente da data_hora_inicio, a pausa já foi terminada
     if (pausa.data_hora_fim.getTime() !== pausa.data_hora_inicio.getTime()) {
       return res.status(400).json({ erro: "Pausa já foi terminada" });
     }
@@ -920,7 +514,8 @@ router.put("/pausa/:id/retomar", authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/tarefas/ativo - verifica se uma tarefa está ativa (v2.0)
+// GET /api/tarefas/ativo
+// Verifica se uma tarefa específica está ativa (iniciada mas não terminada)
 router.get("/tarefas/ativo", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res.status(403).json({ erro: "Apenas funcionários" });
@@ -953,7 +548,8 @@ router.get("/tarefas/ativo", authenticateToken, async (req, res) => {
   }
 });
 
-// PUT /api/tarefas/:id/terminar - terminar uma tarefa (v2.0) - foto opcional
+// PUT /api/tarefas/:id/terminar
+// Funcionário termina uma tarefa (regista timestamp real, foto opcional e atualiza estado do serviço se todas concluídas)
 router.put("/tarefas/:id/terminar", authenticateToken, async (req, res) => {
   if (req.user.perfil !== "funcionario") {
     return res.status(403).json({ erro: "Apenas funcionários" });
@@ -967,7 +563,6 @@ router.put("/tarefas/:id/terminar", authenticateToken, async (req, res) => {
   const { foto_depois_base64 } = req.body; // opcional
 
   try {
-    // 1. Verificar se a tarefa existe e pertence ao funcionário autenticado
     const tarefaRes = await db.query(
       `SELECT id, servico_id, data_hora_inicio_real
        FROM tarefa_servico
@@ -982,12 +577,10 @@ router.put("/tarefas/:id/terminar", authenticateToken, async (req, res) => {
 
     const tarefa = tarefaRes.rows[0];
 
-    // 2. Verificar se a tarefa já foi iniciada
     if (tarefa.data_hora_inicio_real === null) {
       return res.status(400).json({ erro: "A tarefa ainda não foi iniciada" });
     }
 
-    // 3. Verificar se a tarefa já foi terminada
     const tarefaFimRes = await db.query(
       `SELECT data_hora_fim_real FROM tarefa_servico WHERE id = $1`,
       [tarefaId],
@@ -996,7 +589,6 @@ router.put("/tarefas/:id/terminar", authenticateToken, async (req, res) => {
       return res.status(400).json({ erro: "Tarefa já foi terminada" });
     }
 
-    // 4. Fazer upload da foto apenas se fornecida
     let fotoUrl = null;
     if (foto_depois_base64) {
       try {
@@ -1008,7 +600,6 @@ router.put("/tarefas/:id/terminar", authenticateToken, async (req, res) => {
       }
     }
 
-    // 5. Atualizar a tarefa com a data/hora de fim real e a foto (se existir)
     const now = new Date();
     const result = await db.query(
       `UPDATE tarefa_servico
@@ -1018,7 +609,6 @@ router.put("/tarefas/:id/terminar", authenticateToken, async (req, res) => {
       [now, fotoUrl, tarefaId],
     );
 
-    // 6. Verificar se todas as tarefas do serviço estão concluídas
     const servicoId = tarefa.servico_id;
     const tarefasRestantes = await db.query(
       `SELECT COUNT(*) as total

@@ -3,7 +3,7 @@ const router = express.Router();
 const db = require("../config/db");
 const authenticateToken = require("../middlewares/authMiddleware");
 
-// Helper: verificar se é administrador
+// Verifica se é administrador
 function isAdmin(req, res, next) {
   if (req.user.perfil !== "administrador") {
     return res.status(403).json({ erro: "Apenas administradores" });
@@ -11,12 +11,11 @@ function isAdmin(req, res, next) {
   next();
 }
 
-// Todas as rotas exigem autenticação e perfil de administrador
 router.use(authenticateToken);
 router.use(isAdmin);
 
-// 3.2.10.1. CRUD serviços parametrizados
-// GET /api/admin/servicos-param - listar
+// GET /api/admin/servicos-param
+// Lista todos os serviços parametrizados (usado na gestão de catálogos)
 router.get("/servicos-param", async (req, res) => {
   try {
     const result = await db.query(
@@ -29,7 +28,8 @@ router.get("/servicos-param", async (req, res) => {
   }
 });
 
-// POST /api/admin/servicos-param - criar
+// POST /api/admin/servicos-param
+// Cria um novo serviço parametrizado (usado na gestão de catálogos)
 router.post("/servicos-param", async (req, res) => {
   const { nome, descricao } = req.body;
   if (!nome) {
@@ -47,7 +47,8 @@ router.post("/servicos-param", async (req, res) => {
   }
 });
 
-// PUT /api/admin/servicos-param/:id - editar
+// PUT /api/admin/servicos-param/:id
+// Edita um serviço parametrizado existente (usado na gestão de catálogos)
 router.put("/servicos-param/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
@@ -70,7 +71,8 @@ router.put("/servicos-param/:id", async (req, res) => {
   }
 });
 
-// DELETE /api/admin/servicos-param/:id - eliminar (apenas se não houver dependências)
+// DELETE /api/admin/servicos-param/:id
+// Elimina um serviço parametrizado (apenas se não tiver dependências em pedidos ou orçamentos)
 router.delete("/servicos-param/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
@@ -87,7 +89,6 @@ router.delete("/servicos-param/:id", async (req, res) => {
       });
     }
 
-    // Verificar se existe em orcamento_servico
     const orcamentoCheck = await db.query(
       "SELECT 1 FROM orcamento_servico WHERE servico_parametrizado_id = $1 LIMIT 1",
       [id],
@@ -98,7 +99,6 @@ router.delete("/servicos-param/:id", async (req, res) => {
       });
     }
 
-    // Se não houver dependências, eliminar (as associações em servico_param_tarefa serão eliminadas em cascata)
     const result = await db.query(
       "DELETE FROM servico_parametrizado WHERE id = $1 RETURNING id",
       [id],
@@ -113,8 +113,8 @@ router.delete("/servicos-param/:id", async (req, res) => {
   }
 });
 
-// 3.2.10.2. CRUD tarefas parametrizadas
-// GET /api/admin/tarefas-param - listar
+// GET /api/admin/tarefas-param
+// Lista todas as tarefas parametrizadas (usado na gestão de catálogos)
 router.get("/tarefas-param", async (req, res) => {
   try {
     const result = await db.query(
@@ -127,7 +127,8 @@ router.get("/tarefas-param", async (req, res) => {
   }
 });
 
-// POST /api/admin/tarefas-param - criar
+// POST /api/admin/tarefas-param
+// Cria uma nova tarefa parametrizada (usado na gestão de catálogos)
 router.post("/tarefas-param", async (req, res) => {
   const { nome, descricao, duracao_estimada_horas, custo_estimado } = req.body;
   if (!nome || !duracao_estimada_horas || !custo_estimado) {
@@ -147,7 +148,8 @@ router.post("/tarefas-param", async (req, res) => {
   }
 });
 
-// PUT /api/admin/tarefas-param/:id - editar
+// PUT /api/admin/tarefas-param/:id
+// Edita uma tarefa parametrizada existente (usado na gestão de catálogos)
 router.put("/tarefas-param/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
@@ -172,13 +174,13 @@ router.put("/tarefas-param/:id", async (req, res) => {
   }
 });
 
-// DELETE /api/admin/tarefas-param/:id - eliminar (com verificação de dependências)
+// DELETE /api/admin/tarefas-param/:id
+// Elimina uma tarefa parametrizada (apenas se não estiver associada a serviços ou tarefas reais)
 router.delete("/tarefas-param/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar se existe em servico_param_tarefa (associada a serviços)
     const servicoCheck = await db.query(
       "SELECT 1 FROM servico_param_tarefa WHERE tarefa_parametrizada_id = $1 LIMIT 1",
       [id],
@@ -189,7 +191,6 @@ router.delete("/tarefas-param/:id", async (req, res) => {
       });
     }
 
-    // Verificar se existe em tarefa_servico (usada em serviços reais)
     const tarefaServicoCheck = await db.query(
       "SELECT 1 FROM tarefa_servico WHERE tarefa_parametrizada_id = $1 LIMIT 1",
       [id],
@@ -214,8 +215,8 @@ router.delete("/tarefas-param/:id", async (req, res) => {
   }
 });
 
-// 3.2.10.3. Associar tarefas a serviços parametrizados
-// POST /api/admin/servico-param-tarefas - criar associação
+// POST /api/admin/servico-param-tarefas
+// Associa uma tarefa parametrizada a um serviço parametrizado (com quantidade necessária)
 router.post("/servico-param-tarefas", async (req, res) => {
   const {
     servicoParametrizadoId,
@@ -229,11 +230,9 @@ router.post("/servico-param-tarefas", async (req, res) => {
     });
   }
 
-  // quantidadeNecessaria é opcional, default 1
   const quantidade = quantidadeNecessaria != null ? quantidadeNecessaria : 1;
 
   try {
-    // Verificar se a associação já existe
     const existe = await db.query(
       "SELECT 1 FROM servico_param_tarefa WHERE servico_parametrizado_id = $1 AND tarefa_parametrizada_id = $2",
       [servicoParametrizadoId, tarefaParametrizadaId],
@@ -253,7 +252,8 @@ router.post("/servico-param-tarefas", async (req, res) => {
   }
 });
 
-// PUT /api/admin/servico-param-tarefas/:servicoId/:tarefaId - atualizar quantidade
+// PUT /api/admin/servico-param-tarefas/:servicoId/:tarefaId
+// Atualiza a quantidade necessária de uma tarefa num serviço parametrizado
 router.put("/servico-param-tarefas/:servicoId/:tarefaId", async (req, res) => {
   const servicoId = parseInt(req.params.servicoId);
   const tarefaId = parseInt(req.params.tarefaId);
@@ -262,7 +262,6 @@ router.put("/servico-param-tarefas/:servicoId/:tarefaId", async (req, res) => {
   }
   const { quantidadeNecessaria } = req.body;
 
-  // quantidadeNecessaria é opcional, default 1
   const quantidade = quantidadeNecessaria != null ? quantidadeNecessaria : 1;
 
   try {
@@ -283,7 +282,8 @@ router.put("/servico-param-tarefas/:servicoId/:tarefaId", async (req, res) => {
   }
 });
 
-// DELETE /api/admin/servico-param-tarefas/:servicoId/:tarefaId - remover associação
+// DELETE /api/admin/servico-param-tarefas/:servicoId/:tarefaId
+// Remove a associação entre uma tarefa e um serviço parametrizado
 router.delete(
   "/servico-param-tarefas/:servicoId/:tarefaId",
   async (req, res) => {
@@ -310,8 +310,8 @@ router.delete(
   },
 );
 
-// 3.2.10.4. CRUD funcionários
-// GET /api/admin/funcionarios - listar
+// GET /api/admin/funcionarios
+// Lista todos os funcionários (usado na gestão de funcionários)
 router.get("/funcionarios", async (req, res) => {
   try {
     const result = await db.query(
@@ -324,7 +324,7 @@ router.get("/funcionarios", async (req, res) => {
   }
 });
 
-// Helper: gerar password aleatória (8-10 caracteres)
+// Gera password aleatória com 10 caracteres
 const crypto = require("crypto");
 function generatePassword() {
   const chars =
@@ -336,7 +336,8 @@ function generatePassword() {
   return password;
 }
 
-// POST /api/admin/funcionarios - criar
+// POST /api/admin/funcionarios
+// Cria um novo funcionário com password temporária (usado na gestão de funcionários)
 router.post("/funcionarios", async (req, res) => {
   const { nome, email, telefone, custo_hora } = req.body;
   if (!nome || !email || !telefone || !custo_hora) {
@@ -345,7 +346,6 @@ router.post("/funcionarios", async (req, res) => {
       .json({ erro: "Nome, email, telefone e custo_hora são obrigatórios" });
   }
   try {
-    // Verificar email único
     const existente = await db.query(
       "SELECT id FROM funcionario WHERE email = $1",
       [email],
@@ -371,7 +371,8 @@ router.post("/funcionarios", async (req, res) => {
   }
 });
 
-// PUT /api/admin/funcionarios/:id - editar
+// PUT /api/admin/funcionarios/:id
+// Edita os dados de um funcionário existente (usado na gestão de funcionários)
 router.put("/funcionarios/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
@@ -382,7 +383,6 @@ router.put("/funcionarios/:id", async (req, res) => {
       .json({ erro: "Nome, email, telefone e custo_hora são obrigatórios" });
   }
   try {
-    // Verificar email único (excluindo o próprio)
     const existente = await db.query(
       "SELECT id FROM funcionario WHERE email = $1 AND id != $2",
       [email, id],
@@ -407,7 +407,8 @@ router.put("/funcionarios/:id", async (req, res) => {
   }
 });
 
-// POST /api/admin/funcionarios/:id/reset-password - reset de password
+// POST /api/admin/funcionarios/:id/reset-password
+// Gera e atribui nova password temporária a um funcionário
 router.post("/funcionarios/:id/reset-password", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
@@ -432,13 +433,13 @@ router.post("/funcionarios/:id/reset-password", async (req, res) => {
   }
 });
 
-// DELETE /api/admin/funcionarios/:id - eliminar (apenas se sem dependências)
+// DELETE /api/admin/funcionarios/:id
+// Elimina um funcionário (apenas se não estiver alocado a tarefas)
 router.delete("/funcionarios/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar se o funcionário está alocado a alguma tarefa (planeada ou executada)
     const checkTarefa = await db.query(
       "SELECT 1 FROM tarefa_servico WHERE funcionario_id = $1 LIMIT 1",
       [id],
@@ -463,8 +464,8 @@ router.delete("/funcionarios/:id", async (req, res) => {
   }
 });
 
-// 3.2.10.5. CRUD equipamentos
-// GET /api/admin/equipamentos - listar
+// GET /api/admin/equipamentos
+// Lista todos os equipamentos (usado na gestão de catálogos)
 router.get("/equipamentos", async (req, res) => {
   try {
     const result = await db.query("SELECT * FROM equipamento ORDER BY id");
@@ -475,7 +476,8 @@ router.get("/equipamentos", async (req, res) => {
   }
 });
 
-// POST /api/admin/equipamentos - criar
+// POST /api/admin/equipamentos
+// Adiciona um novo equipamento ao catálogo
 router.post("/equipamentos", async (req, res) => {
   const { nome, descricao, estado, custo_hora } = req.body;
   if (!nome || !estado || custo_hora == null) {
@@ -502,7 +504,8 @@ router.post("/equipamentos", async (req, res) => {
   }
 });
 
-// PUT /api/admin/equipamentos/:id - editar
+// PUT /api/admin/equipamentos/:id
+// Edita os dados de um equipamento existente (usado na gestão de catálogos)
 router.put("/equipamentos/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
@@ -534,13 +537,13 @@ router.put("/equipamentos/:id", async (req, res) => {
   }
 });
 
-// DELETE /api/admin/equipamentos/:id - eliminar (apenas se não houver dependências)
+// DELETE /api/admin/equipamentos/:id
+// Elimina um equipamento (apenas se não estiver associado a tarefas)
 router.delete("/equipamentos/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar se o equipamento está associado a alguma tarefa
     const check = await db.query(
       "SELECT 1 FROM tarefa_servico WHERE equipamento_id = $1 LIMIT 1",
       [id],
@@ -565,8 +568,8 @@ router.delete("/equipamentos/:id", async (req, res) => {
   }
 });
 
-// 3.2.10.6. CRUD consumíveis
-// GET /api/admin/consumiveis - listar
+// GET /api/admin/consumiveis
+// Lista todos os consumíveis (usado na gestão de catálogos e inventário)
 router.get("/consumiveis", async (req, res) => {
   try {
     const result = await db.query("SELECT * FROM consumivel ORDER BY id");
@@ -577,7 +580,8 @@ router.get("/consumiveis", async (req, res) => {
   }
 });
 
-// POST /api/admin/consumiveis - criar
+// POST /api/admin/consumiveis
+// Adiciona um novo consumível ao catálogo (usado na gestão de consumíveis)
 router.post("/consumiveis", async (req, res) => {
   const { nome, descricao, unidade, quantidade_stock, custo_unitario } =
     req.body;
@@ -603,7 +607,8 @@ router.post("/consumiveis", async (req, res) => {
   }
 });
 
-// GET /api/admin/consumiveis/:id - obter um consumível específico
+// GET /api/admin/consumiveis/:id
+// Obtém os detalhes de um consumível específico (usado para pré‑preenchimento em formulários)
 router.get("/consumiveis/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) {
@@ -623,7 +628,8 @@ router.get("/consumiveis/:id", async (req, res) => {
   }
 });
 
-// PUT /api/admin/consumiveis/:id - editar
+// PUT /api/admin/consumiveis/:id
+// Edita os dados de um consumível existente (usado na gestão de consumíveis)
 router.put("/consumiveis/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
@@ -653,13 +659,13 @@ router.put("/consumiveis/:id", async (req, res) => {
   }
 });
 
-// DELETE /api/admin/consumiveis/:id - eliminar (apenas se não houver dependências)
+// DELETE /api/admin/consumiveis/:id
+// Elimina um consumível (apenas se não tiver movimentos de stock nem consumos em tarefas)
 router.delete("/consumiveis/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar se existe em tarefa_consumivel (consumo em tarefas)
     const checkTarefa = await db.query(
       "SELECT 1 FROM tarefa_consumivel WHERE consumivel_id = $1 LIMIT 1",
       [id],
@@ -669,7 +675,7 @@ router.delete("/consumiveis/:id", async (req, res) => {
         erro: "Consumível já foi utilizado em tarefas e não pode ser eliminado",
       });
     }
-    // Verificar se existe em movimento_stock
+
     const checkMovimento = await db.query(
       "SELECT 1 FROM movimento_stock WHERE consumivel_id = $1 LIMIT 1",
       [id],
@@ -694,19 +700,17 @@ router.delete("/consumiveis/:id", async (req, res) => {
   }
 });
 
-// 3.2.10.7. Movimentos de stock
-// POST /api/admin/movimentos-stock - registar movimento (entrada ou saída)
+// POST /api/admin/movimentos-stock
+// Regista entrada ou saída de stock, atualiza quantidade e custo unitário (usado em receções e acertos)
 router.post("/movimentos-stock", async (req, res) => {
   const { consumivelId, quantidade, custoUnitario, observacao } = req.body;
 
-  // Validações básicas
   if (!consumivelId || quantidade === undefined || quantidade === 0) {
     return res.status(400).json({
       erro: "consumivelId e quantidade (diferente de zero) são obrigatórios",
     });
   }
 
-  // Para entradas (quantidade > 0), custoUnitario é obrigatório
   if (quantidade > 0 && (!custoUnitario || custoUnitario <= 0)) {
     return res.status(400).json({
       erro: "Para entradas, custo unitário deve ser positivo",
@@ -715,7 +719,6 @@ router.post("/movimentos-stock", async (req, res) => {
 
   const client = await db.connect();
   try {
-    // Verificar se o consumível existe
     const consumivelRes = await client.query(
       "SELECT id, quantidade_stock FROM consumivel WHERE id = $1",
       [consumivelId],
@@ -726,11 +729,9 @@ router.post("/movimentos-stock", async (req, res) => {
 
     await client.query("BEGIN");
 
-    // Determinar o tipo do movimento
     const tipo = quantidade > 0 ? "entrada" : "saída";
     const quantidadeAbs = Math.abs(quantidade);
 
-    // Inserir movimento de stock
     const movimento = await client.query(
       `INSERT INTO movimento_stock (consumivel_id, tipo, quantidade, custo_unitario, observacao)
        VALUES ($1, $2, $3, $4, $5) RETURNING *`,
@@ -743,8 +744,6 @@ router.post("/movimentos-stock", async (req, res) => {
       ],
     );
 
-    // Actualizar quantidade_stock e custo_unitario do consumível
-    // Para saídas (quantidade negativa), custo_unitario não é atualizado
     if (quantidade > 0) {
       await client.query(
         `UPDATE consumivel
@@ -773,7 +772,8 @@ router.post("/movimentos-stock", async (req, res) => {
   }
 });
 
-// GET /api/admin/movimentos-stock/consumivel/:consumivelId - listar movimentos (entradas e saídas)
+// GET /api/admin/movimentos-stock/consumivel/:consumivelId
+// Lista histórico de movimentos de stock de um consumível (usado em consulta de movimentos)
 router.get(
   "/movimentos-stock/consumivel/:consumivelId",
   authenticateToken,
@@ -788,7 +788,6 @@ router.get(
     }
 
     try {
-      // Verificar se o consumível existe
       const check = await db.query("SELECT id FROM consumivel WHERE id = $1", [
         consumivelId,
       ]);
@@ -824,8 +823,8 @@ router.get(
   },
 );
 
-// 3.2.12.4. CRUD itens de avaliação (admin)
-// GET /api/admin/itens-avaliacao - listar
+// GET /api/admin/itens-avaliacao
+// Lista todos os itens de avaliação (usado na gestão de catálogos de avaliações)
 router.get("/itens-avaliacao", async (req, res) => {
   try {
     const result = await db.query("SELECT * FROM item_avaliacao ORDER BY nome");
@@ -836,7 +835,8 @@ router.get("/itens-avaliacao", async (req, res) => {
   }
 });
 
-// POST /api/admin/itens-avaliacao - criar
+// POST /api/admin/itens-avaliacao
+// Cria um novo item de avaliação (usado na gestão de catálogos de avaliações)
 router.post("/itens-avaliacao", async (req, res) => {
   const { nome, descricao } = req.body;
   if (!nome) {
@@ -854,7 +854,8 @@ router.post("/itens-avaliacao", async (req, res) => {
   }
 });
 
-// PUT /api/admin/itens-avaliacao/:id - editar
+// PUT /api/admin/itens-avaliacao/:id
+// Edita um item de avaliação existente (usado na gestão de catálogos de avaliações)
 router.put("/itens-avaliacao/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
@@ -877,13 +878,13 @@ router.put("/itens-avaliacao/:id", async (req, res) => {
   }
 });
 
-// DELETE /api/admin/itens-avaliacao/:id - eliminar (apenas se não tiver dependências)
+// DELETE /api/admin/itens-avaliacao/:id
+// Elimina um item de avaliação (apenas se não tiver sido usado em nenhuma avaliação)
 router.delete("/itens-avaliacao/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ erro: "ID inválido" });
 
   try {
-    // Verificar se já foi utilizado em alguma avaliação
     const check = await db.query(
       "SELECT 1 FROM avaliacao_item WHERE item_id = $1 LIMIT 1",
       [id],

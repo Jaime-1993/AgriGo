@@ -3,7 +3,7 @@ const router = express.Router();
 const db = require("../config/db");
 const authenticateToken = require("../middlewares/authMiddleware");
 
-// Middleware para verificar se é administrador
+// Todas as rotas exigem autenticação e perfil de administrador
 router.use(authenticateToken);
 router.use((req, res, next) => {
   if (req.user.perfil !== "administrador") {
@@ -13,15 +13,16 @@ router.use((req, res, next) => {
 });
 
 // GET /api/admin/indicadores
+// Retorna contagens para o dashboard do administrador (pedidos pendentes, orçamentos aguardam, rejeitados, serviços por agendar, agendados, em execução)
 router.get("/indicadores", async (req, res) => {
   try {
-    // 1. Pedidos pendentes de orçamento (estado = 'pendente')
+    // Pedidos pendentes de orçamento (estado = 'pendente')
     const pendentesRes = await db.query(
       "SELECT COUNT(*) FROM pedido WHERE estado = 'pendente'",
     );
     const pedidosPendentes = parseInt(pendentesRes.rows[0].count, 10);
 
-    // 2. Orçamentos a aguardar aprovação (pedido orçamentado e orçamento enviado, mas não aprovado)
+    // Orçamentos a aguardar aprovação (pedido orçamentado e orçamento enviado, mas não aprovado)
     const aguardamRes = await db.query(
       `SELECT COUNT(DISTINCT p.id)
    FROM pedido p
@@ -37,7 +38,7 @@ router.get("/indicadores", async (req, res) => {
     );
     const orcamentosAguardam = parseInt(aguardamRes.rows[0].count, 10);
 
-    // 3. Serviços por agendar (pedido orçamentado, orçamento aprovado, sem serviço)
+    // Serviços por agendar (pedido orçamentado, orçamento aprovado, sem serviço)
     const servicosPorAgendarRes = await db.query(
       `SELECT COUNT(DISTINCT p.id)
    FROM pedido p
@@ -53,13 +54,13 @@ router.get("/indicadores", async (req, res) => {
       10,
     );
 
-    // 4. Serviços em execução
+    // Serviços em execução
     const emExecucaoRes = await db.query(
       "SELECT COUNT(*) FROM servico WHERE estado = 'em execução'",
     );
     const servicosEmExecucao = parseInt(emExecucaoRes.rows[0].count, 10);
 
-    // 5. Orçamentos rejeitados (pedido orçamentado, última versão rejeitada, sem nova versão enviada/aprovada)
+    // Orçamentos rejeitados (pedido orçamentado, última versão rejeitada, sem nova versão enviada/aprovada)
     const rejeitadosRes = await db.query(
       `SELECT COUNT(DISTINCT p.id)
    FROM pedido p
@@ -78,7 +79,7 @@ router.get("/indicadores", async (req, res) => {
     );
     const orcamentosRejeitados = parseInt(rejeitadosRes.rows[0].count, 10);
 
-    // 6. Serviços agendados (estado = 'agendado')
+    // Serviços agendados (estado = 'agendado')
     const agendadosRes = await db.query(
       "SELECT COUNT(*) FROM servico WHERE estado = 'agendado'",
     );
