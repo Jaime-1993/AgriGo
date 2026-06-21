@@ -50,7 +50,10 @@ function FuncionarioDashboard() {
       subtituloEsquerdo = "Continuar trabalho em andamento";
     } else {
       const hoje = new Date().toISOString().slice(0, 10);
-      const dataServico = proximoServico.data;
+      const dataServico = proximoServico.data
+        ? proximoServico.data.slice(0, 10)
+        : null;
+
       if (dataServico && dataServico <= hoje) {
         botaoEsquerdoHabilitado = true;
       } else {
