@@ -270,10 +270,19 @@ function AdminCatalogosEquipamentos() {
                             setExpandedId(isExpanded ? null : equipamento.id)
                           }
                         >
-                          <div className="flex flex-col">
-                            <span className="font-semibold text-gray-800">
-                              {equipamento.nome}
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`inline-block transition-transform duration-300 ${
+                                isExpanded ? "rotate-90" : ""
+                              }`}
+                            >
+                              ›
                             </span>
+                            <div className="flex flex-col">
+                              <span className="font-semibold text-gray-800">
+                                {equipamento.nome}
+                              </span>
+                            </div>
                           </div>
                           <div className="flex items-center gap-2">
                             <span

@@ -456,17 +456,26 @@ function AdminRelatorios() {
                                   );
                                 }}
                               >
-                                <div className="flex flex-col">
-                                  <span className="font-semibold text-gray-800">
-                                    Serviço #{servico.id} -{" "}
-                                    {servico.cliente_nome || "A carregar..."}
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`inline-block transition-transform duration-300 ${
+                                      isExpanded ? "rotate-90" : ""
+                                    }`}
+                                  >
+                                    ›
                                   </span>
-                                  <span className="text-sm text-gray-500">
-                                    Início:{" "}
-                                    {new Date(
-                                      servico.data_inicio_real,
-                                    ).toLocaleDateString("pt-PT")}
-                                  </span>
+                                  <div className="flex flex-col">
+                                    <span className="font-semibold text-gray-800">
+                                      Serviço #{servico.id} -{" "}
+                                      {servico.cliente_nome || "A carregar..."}
+                                    </span>
+                                    <span className="text-sm text-gray-500">
+                                      Início:{" "}
+                                      {new Date(
+                                        servico.data_inicio_real,
+                                      ).toLocaleDateString("pt-PT")}
+                                    </span>
+                                  </div>
                                 </div>
                                 <div className="flex flex-col items-end">
                                   <span className="text-sm text-gray-500">
@@ -743,18 +752,27 @@ function AdminRelatorios() {
                                       )
                                     }
                                   >
-                                    <div className="flex flex-col">
-                                      <span className="font-semibold text-gray-800">
-                                        Serviço #{servico.servico_id} -{" "}
-                                        {servico.cliente_nome}
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className={`inline-block transition-transform duration-300 ${
+                                          isExpanded ? "rotate-90" : ""
+                                        }`}
+                                      >
+                                        ›
                                       </span>
-                                      <span className="text-sm text-gray-500">
-                                        {servico.data_inicio_real
-                                          ? new Date(
-                                              servico.data_inicio_real,
-                                            ).toLocaleDateString("pt-PT")
-                                          : "-"}
-                                      </span>
+                                      <div className="flex flex-col">
+                                        <span className="font-semibold text-gray-800">
+                                          Serviço #{servico.servico_id} -{" "}
+                                          {servico.cliente_nome}
+                                        </span>
+                                        <span className="text-sm text-gray-500">
+                                          {servico.data_inicio_real
+                                            ? new Date(
+                                                servico.data_inicio_real,
+                                              ).toLocaleDateString("pt-PT")
+                                            : "-"}
+                                        </span>
+                                      </div>
                                     </div>
                                     <div className="flex flex-col items-end">
                                       <span
@@ -947,16 +965,25 @@ function AdminRelatorios() {
                                   )
                                 }
                               >
-                                <div className="flex flex-col">
-                                  <span className="font-semibold text-gray-800">
-                                    Serviço #{servico.servico_id} -{" "}
-                                    {servico.cliente_nome}
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`inline-block transition-transform duration-300 ${
+                                      isExpanded ? "rotate-90" : ""
+                                    }`}
+                                  >
+                                    ›
                                   </span>
-                                  <span className="text-sm text-gray-500">
-                                    {new Date(
-                                      servico.data_inicio_real,
-                                    ).toLocaleDateString("pt-PT")}
-                                  </span>
+                                  <div className="flex flex-col">
+                                    <span className="font-semibold text-gray-800">
+                                      Serviço #{servico.servico_id} -{" "}
+                                      {servico.cliente_nome}
+                                    </span>
+                                    <span className="text-sm text-gray-500">
+                                      {new Date(
+                                        servico.data_inicio_real,
+                                      ).toLocaleDateString("pt-PT")}
+                                    </span>
+                                  </div>
                                 </div>
                                 <div className="flex items-center gap-3">
                                   <span

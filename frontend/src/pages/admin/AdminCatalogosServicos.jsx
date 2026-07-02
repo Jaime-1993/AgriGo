@@ -642,15 +642,24 @@ function AdminCatalogosServicos() {
                             setExpandedId(isExpanded ? null : servico.id);
                           }}
                         >
-                          <div className="flex flex-col">
-                            <span className="font-semibold text-gray-800">
-                              {servico.nome}
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`inline-block transition-transform duration-300 ${
+                                isExpanded ? "rotate-90" : ""
+                              }`}
+                            >
+                              ›
                             </span>
-                            {servico.descricao && (
-                              <span className="text-sm text-gray-500">
-                                {servico.descricao}
+                            <div className="flex flex-col">
+                              <span className="font-semibold text-gray-800">
+                                {servico.nome}
                               </span>
-                            )}
+                              {servico.descricao && (
+                                <span className="text-sm text-gray-500">
+                                  {servico.descricao}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-gray-400">

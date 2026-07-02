@@ -184,13 +184,22 @@ function FuncionarioProximosServicos() {
                             setExpandedId(isExpanded ? null : servico.id);
                           }}
                         >
-                          <div className="flex flex-col">
-                            <span className="font-semibold text-gray-800">
-                              Serviço #{servico.id}
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`inline-block transition-transform duration-300 ${
+                                isExpanded ? "rotate-90" : ""
+                              }`}
+                            >
+                              ›
                             </span>
-                            <span className="text-sm text-gray-500">
-                              {servico.cliente_nome}
-                            </span>
+                            <div className="flex flex-col">
+                              <span className="font-semibold text-gray-800">
+                                Serviço #{servico.id}
+                              </span>
+                              <span className="text-sm text-gray-500">
+                                {servico.cliente_nome}
+                              </span>
+                            </div>
                           </div>
                           <div className="text-sm text-gray-500">
                             {new Date(

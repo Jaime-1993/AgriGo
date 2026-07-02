@@ -422,13 +422,22 @@ function AdminPedidosRejeitados() {
                           setExpandedId(isExpanded ? null : pedido.id);
                         }}
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                          <span className="font-semibold text-gray-800">
-                            Pedido #{pedido.id}
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`inline-block transition-transform duration-300 ${
+                              isExpanded ? "rotate-90" : ""
+                            }`}
+                          >
+                            ›
                           </span>
-                          <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                            rejeitado
-                          </span>
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                            <span className="font-semibold text-gray-800">
+                              Pedido #{pedido.id}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                              rejeitado
+                            </span>
+                          </div>
                         </div>
                         <div className="text-sm text-gray-500">
                           {formatarData(pedido.data_criacao, true)}

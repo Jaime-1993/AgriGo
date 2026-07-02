@@ -538,15 +538,24 @@ function ConsultarPedidos() {
                         className={`flex flex-wrap justify-between items-center p-4 cursor-pointer hover:bg-gray-50 transition ${isExpanded ? "bg-green-50" : ""}`}
                         onClick={() => handleExpand(pedido.id)}
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                          <span className="font-semibold text-gray-800">
-                            Pedido #{pedido.id}
-                          </span>
+                        <div className="flex items-center gap-2">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-xs font-medium ${getEstadoClass(estadoExibicao)}`}
+                            className={`inline-block transition-transform duration-300 ${
+                              isExpanded ? "rotate-90" : ""
+                            }`}
                           >
-                            {estadoExibicao}
+                            ›
                           </span>
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                            <span className="font-semibold text-gray-800">
+                              Pedido #{pedido.id}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-xs font-medium ${getEstadoClass(estadoExibicao)}`}
+                            >
+                              {estadoExibicao}
+                            </span>
+                          </div>
                         </div>
                         <div className="text-sm text-gray-500">
                           {formatarData(pedido.data_criacao, true)}

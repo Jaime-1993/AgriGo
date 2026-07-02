@@ -227,9 +227,18 @@ function AdminServicosExecucao() {
                           setExpandedId(isExpanded ? null : servico.id);
                         }}
                       >
-                        <span className="font-semibold text-gray-800">
-                          Serviço #{servico.id}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`inline-block transition-transform duration-300 ${
+                              isExpanded ? "rotate-90" : ""
+                            }`}
+                          >
+                            ›
+                          </span>
+                          <span className="font-semibold text-gray-800">
+                            Serviço #{servico.id}
+                          </span>
+                        </div>
                         <span className="text-sm text-gray-500">
                           {servico.data_inicio_real
                             ? new Date(

@@ -237,15 +237,24 @@ function ConsumiveisGerir() {
                             setExpandedId(isExpanded ? null : produto.id)
                           }
                         >
-                          <div className="flex flex-col">
-                            <span className="font-semibold text-gray-800">
-                              {produto.nome}
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`inline-block transition-transform duration-300 ${
+                                isExpanded ? "rotate-90" : ""
+                              }`}
+                            >
+                              ›
                             </span>
-                            {produto.descricao && (
-                              <span className="text-sm text-gray-500">
-                                {produto.descricao}
+                            <div className="flex flex-col">
+                              <span className="font-semibold text-gray-800">
+                                {produto.nome}
                               </span>
-                            )}
+                              {produto.descricao && (
+                                <span className="text-sm text-gray-500">
+                                  {produto.descricao}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           <div className="flex items-center gap-2">
                             <span
