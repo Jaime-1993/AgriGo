@@ -230,4 +230,4 @@ While the MVP is fully functional and validated, these improvements would elevat
 
 This project is licensed under the MIT License – see the [LICENSE](LICENSE) file for details.
 
-**Developed by [Jaime Mendonça**](https://github.com/Jaime-1993) – BSc in Computer Engineering (University Aberta, Portugal) 🎓
+**Developed by [Jaime Mendonça](https://github.com/Jaime-1993)** – BSc in Computer Engineering (University Aberta, Portugal) 🎓
